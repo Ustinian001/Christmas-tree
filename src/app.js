@@ -1425,8 +1425,9 @@ function buildWreathCanvas() {
   return c;
 }
 
-/* 程序化生成一簇松枝贴图：一根主茎 + 两侧密排针叶，透明底。
-   用面片铺满环带，比几万根细锥密实得多，也更像真松枝。 */
+/* 程序化生成「一根冷杉枝」贴图：一根贯穿的主茎，两侧各长一排长针叶。
+   针必须够长够粗（屏幕上还要能看清），数量少、间距大，才能看出「枝」
+   而不是一坨绿；参考图里那种花环就是由这样的枝叠出来的。 */
 function makeSprayTexture() {
   const S = 512;
   const c = document.createElement('canvas');
@@ -1435,61 +1436,70 @@ function makeSprayTexture() {
   const rnd = mulberry32(20241225);
   g.clearRect(0, 0, S, S);
 
+  // 一根针：根粗尖细，略带弧
   const needle = (x0, y0, ang, len, w, color) => {
-    const x1 = x0 + Math.cos(ang) * len;
-    const y1 = y0 + Math.sin(ang) * len;
+    const tipX = x0 + Math.cos(ang) * len;
+    const tipY = y0 + Math.sin(ang) * len;
+    const curl = (rnd() - 0.5) * len * 0.18;
+    const mx = x0 + Math.cos(ang) * len * 0.5 - Math.sin(ang) * curl;
+    const my = y0 + Math.sin(ang) * len * 0.5 + Math.cos(ang) * curl;
     const nx = -Math.sin(ang) * w * 0.5;
     const ny = Math.cos(ang) * w * 0.5;
     g.beginPath();
     g.moveTo(x0 + nx, y0 + ny);
-    g.lineTo(x1, y1);
-    g.lineTo(x0 - nx, y0 - ny);
+    g.quadraticCurveTo(mx + nx * 0.42, my + ny * 0.42, tipX, tipY);
+    g.quadraticCurveTo(mx - nx * 0.42, my - ny * 0.42, x0 - nx, y0 - ny);
     g.closePath();
     g.fillStyle = color;
     g.fill();
   };
 
-  const bx = S * 0.5;
-  const by = S * 0.995;
+  // 一条带针的枝：从 (x0,y0) 长到 (x1,y1)
+  const branch = (x0, y0, x1, y1, lenScale, wScale, ltBoost, wStem) => {
+    const dx = x1 - x0, dy = y1 - y0;
+    const L = Math.hypot(dx, dy);
+    const baseAng = Math.atan2(dy, dx);
 
-  const stems = 5;
-  for (let s = 0; s < stems; s++) {
-    const baseAng = -Math.PI / 2 + (s - (stems - 1) / 2) * 0.30 + (rnd() - 0.5) * 0.1;
-    const stemLen = S * (0.76 + rnd() * 0.2);
-    const ex = bx + Math.cos(baseAng) * stemLen;
-    const ey = by + Math.sin(baseAng) * stemLen;
-
-    g.strokeStyle = 'rgba(44,60,40,0.9)';
-    g.lineWidth = 4.4;
+    // 茎
+    g.strokeStyle = 'rgba(78,92,60,0.95)';
+    g.lineWidth = wStem;
     g.lineCap = 'round';
     g.beginPath();
-    g.moveTo(bx, by);
-    g.lineTo(ex, ey);
+    g.moveTo(x0, y0);
+    g.quadraticCurveTo(x0 + dx * 0.5 + 6, y0 + dy * 0.5, x1, y1);
     g.stroke();
 
-    const steps = 24;
+    // 两侧针叶：间距较大，但数量要够多，才能把茎遮住
+    const steps = 11;
     for (let k = 1; k <= steps; k++) {
-      const t = k / steps;
-      const px = bx + (ex - bx) * t;
-      const py = by + (ey - by) * t;
+      const t = k / (steps + 0.4);
+      const px = x0 + dx * t;
+      const py = y0 + dy * t;
+      // 根部长、梢部短
+      const nl = L * (0.72 + rnd() * 0.22) * (1 - t * 0.30) * lenScale;
       for (const side of [-1, 1]) {
-        const ang = baseAng + side * (0.66 + rnd() * 0.30) - 0.04;
-        const nl = S * (0.13 + rnd() * 0.12) * (1 - t * 0.22);
-        const w = 2.6 + rnd() * 2.2;
-        const lt = 44 + rnd() * 22;                 // 亮度 44%~66%
-        const hue = 104 + rnd() * 22;
-        const sat = 34 + rnd() * 26;
+        // 针与枝夹角约 60~80°，针尖略向梢部倾斜，像冷杉
+        const ang = baseAng + side * (1.10 + rnd() * 0.30) - 0.12;
+        const w = (13 + rnd() * 7) * wScale;
+        const lt = 34 + rnd() * 16 + ltBoost;
         const col = rnd() < 0.05
-          ? `hsl(78, 12%, ${68 + rnd() * 12}%)`      // 霜白针尖
-          : `hsl(${hue}, ${sat}%, ${lt}%)`;
+          ? `hsl(76, 12%, ${76 + rnd() * 10}%)`     // 霜白针尖
+          : `hsl(${96 + rnd() * 20}, ${50 + rnd() * 22}%, ${lt}%)`;
         needle(px, py, ang, nl, w, col);
       }
     }
-  }
+  };
+
+  // 主枝：从底边中点贯穿整张贴图
+  const bx = S * 0.5;
+  branch(bx, S * 1.0, bx + S * 0.02, S * 0.02, 1.0, 1.0, 0, 10);
+  // 两根短侧枝，增加厚度和层次
+  branch(bx, S * 0.62, bx - S * 0.26, S * 0.30, 0.80, 0.95, -4, 7);
+  branch(bx + S * 0.01, S * 0.44, bx + S * 0.26, S * 0.16, 0.74, 0.92, -2, 7);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   return tex;
 }
@@ -1533,16 +1543,16 @@ function buildWreath3D() {
     wreathGroup.add(tube);
   }
 
-  // ---- 2. 暗部环芯：只填枝条之间的缝隙，避免看穿（不能露成大块绿色）----
+  // ---- 2. 暗部环芯：垫底的「实心绿」，让针叶缝隙里是深绿而不是黑洞 ----
   const coreMat = new THREE.MeshStandardMaterial({
-    color: 0x3d6a42, roughness: 0.97, metalness: 0.0,
-    emissive: 0x1a2e1c, emissiveIntensity: 0.6,
+    color: 0x2b452c, roughness: 0.98, metalness: 0.0,
+    emissive: 0x101d12, emissiveIntensity: 0.55,
     transparent: true, opacity: 0, depthWrite: true
   });
-  const coreGeo = new THREE.TorusGeometry(WREATH_R, WREATH_T * 0.6, 12, 140);
+  const coreGeo = new THREE.TorusGeometry(WREATH_R, WREATH_T * 0.86, 12, 160);
   {
     const pa = coreGeo.attributes.position;
-    for (let i = 0; i < pa.count; i++) pa.setZ(i, pa.getZ(i) * 0.66);
+    for (let i = 0; i < pa.count; i++) pa.setZ(i, pa.getZ(i) * 0.95);
     pa.needsUpdate = true;
   }
   const core = new THREE.Mesh(coreGeo, coreMat);
@@ -1550,67 +1560,110 @@ function buildWreath3D() {
   wreathGroup.add(core);
   wreathParts.push(coreMat);
 
-  // ---- 3. 针叶簇：程序化松枝贴图 + 交叉面片，铺满整条环带 ----
-  // 每簇 = 3 片绕生长轴转开的面片，任何角度都有片正对镜头：正面密实，侧面有厚度。
+  // ---- 3. 枝梢：一根根真实的松枝贴着环面放射状长出去 ----
+  // 关键是「少而大」：几百根能看清结构的枝，而不是上万片均匀小片（那会成绒面）。
   const sprayTex = makeSprayTexture();
   const sprayMat = new THREE.MeshStandardMaterial({
     map: sprayTex,
-    alphaTest: 0.3,
+    alphaTest: 0.34,
     side: THREE.DoubleSide,
     roughness: 0.9,
     metalness: 0.0,
     emissive: 0xffffff,
     emissiveMap: sprayTex,
-    emissiveIntensity: 0.3,
+    emissiveIntensity: 0.22,
     transparent: true,
     opacity: 0,
     depthWrite: true,
     vertexColors: true
   });
-  const SPRAY_CLUSTERS = 3200;
-  const PER_CLUSTER = 3;
-  const SPRAYS = SPRAY_CLUSTERS * PER_CLUSTER;
+  // 两层结构（照参考图来）：
+  //  · 填充层：小枝、密、朝向乱，把环带填实，不透黑
+  //  · 结构层：大枝、朝外伸，做出蓬松外轮廓和看得清的结构
+  const FILL_TIPS = 430;
+  const OUT_TIPS = 150;
+  const PER_TIP = 2;                // 每处 2 片十字交叉：正面清晰，侧看有体
+  const SPRAYS = (FILL_TIPS + OUT_TIPS) * PER_TIP;
   const sprayGeo = new THREE.PlaneGeometry(1, 1);
   const sprays = new THREE.InstancedMesh(sprayGeo, sprayMat, SPRAYS);
   sprays.instanceMatrix.setUsage(THREE.StaticDrawUsage);
 
   const up = new THREE.Vector3(0, 1, 0);
   const radial = new THREE.Vector3();
+  const tangent = new THREE.Vector3();
   const upDir = new THREE.Vector3();
   const quatA = new THREE.Quaternion();
   const quatB = new THREE.Quaternion();
   const col = new THREE.Color();
   let idx = 0;
 
-  for (let i = 0; i < SPRAY_CLUSTERS; i++) {
-    const a = rnd() * TAU;
-    const radOff = (Math.pow(rnd(), 0.55) * 2 - 1) * WREATH_T * 0.98;
-    const zOff = (Math.pow(rnd(), 0.6) * 2 - 1) * 1.16;
+  // ---- 填充层：贴满环带 ----
+  for (let i = 0; i < FILL_TIPS; i++) {
+    const a = (i / FILL_TIPS) * TAU + (rnd() - 0.5) * 0.03;
+    const radOff = (rnd() * 2 - 1) * WREATH_T * 0.88;
+    const zOff = (rnd() * 2 - 1) * 1.02;
     const baseR = WREATH_R + radOff;
     const px = Math.cos(a) * baseR;
     const py = Math.sin(a) * baseR;
     radial.set(Math.cos(a), Math.sin(a), 0);
-    const lit = 0.5 + 0.5 * Math.cos(a + Math.PI * 0.75);
+    tangent.set(-Math.sin(a), Math.cos(a), 0);
 
-    for (let k = 0; k < PER_CLUSTER; k++) {
-      // 生长方向：以径向为主，抖动收敛 → 针叶有秩序地朝外长，不像随机噪点
-      upDir.copy(radial).multiplyScalar(rnd() < 0.16 ? -1 : 1);
-      upDir.x += (rnd() - 0.5) * 0.30;
-      upDir.y += (rnd() - 0.5) * 0.30 - 0.08;
-      upDir.z += (rnd() - 0.5) * 0.42;
-      if (upDir.lengthSq() < 1e-4) upDir.copy(radial);
-      upDir.normalize();
+    // 朝向随便（以径向为底，大幅抖动），只为填满，不追求结构
+    upDir.copy(radial).multiplyScalar(0.8)
+      .addScaledVector(tangent, (rnd() - 0.5) * 1.7)
+      .addScaledVector(up, (rnd() - 0.5) * 1.5)
+      .normalize();
 
+    for (let k = 0; k < PER_TIP; k++) {
       quatA.setFromUnitVectors(up, upDir);
-      quatB.setFromAxisAngle(upDir, (k / PER_CLUSTER) * Math.PI + rnd() * 0.5);
+      quatB.setFromAxisAngle(upDir, (k / PER_TIP) * Math.PI * 2 + rnd() * 0.5);
       dummy.position.set(px, py, zOff);
       dummy.quaternion.copy(quatB).multiply(quatA);
-      const sc = 1.5 + rnd() * 1.15;
-      dummy.scale.set(sc, sc * (0.9 + rnd() * 0.3), sc);
+      const sc = 1.05 + rnd() * 0.55;
+      dummy.scale.set(sc * (0.9 + rnd() * 0.2), sc, sc * (0.9 + rnd() * 0.2));
       dummy.updateMatrix();
       sprays.setMatrixAt(idx, dummy.matrix);
-      // 贴图自带绿色，这里只做轻微明暗/色偏，别压暗
-      col.setHSL(0.28 + rnd() * 0.05, 0.08 + rnd() * 0.10, 0.86 + lit * 0.14 + rnd() * 0.08);
+      // 填充层压暗，退到后面当底，但别压太狠，否则整圈发灰
+      const shade = 0.40 + rnd() * 0.38;
+      col.setRGB(shade * 1.02, shade, shade * 0.92);
+      sprays.setColorAt(idx, col);
+      idx++;
+    }
+  }
+
+  // ---- 结构层：大枝向外伸，出蓬松轮廓 ----
+  for (let i = 0; i < OUT_TIPS; i++) {
+    const a = (i / OUT_TIPS) * TAU + (rnd() - 0.5) * 0.04;
+    const radOff = (rnd() * 2 - 1) * WREATH_T * 0.62;
+    const zOff = (rnd() * 2 - 1) * 1.12;
+    const baseR = WREATH_R + radOff;
+    const px = Math.cos(a) * baseR;
+    const py = Math.sin(a) * baseR;
+    radial.set(Math.cos(a), Math.sin(a), 0);
+    tangent.set(-Math.sin(a), Math.cos(a), 0);
+
+    // 径向朝外为主，沿切向略斜，微微下垂 → 像手工绑的松枝
+    upDir.copy(radial)
+      .addScaledVector(tangent, (rnd() - 0.5) * 0.62)
+      .addScaledVector(up, -0.12)
+      .normalize();
+
+    for (let k = 0; k < PER_TIP; k++) {
+      quatA.setFromUnitVectors(up, upDir);
+      quatB.setFromAxisAngle(upDir, (k / PER_TIP) * Math.PI * 2 + rnd() * 0.4);
+      dummy.position.set(px, py, zOff);
+      dummy.quaternion.copy(quatB).multiply(quatA);
+      const sc = 1.55 + rnd() * 0.45;      // 别太长，否则边缘成「杂草丝」
+      dummy.scale.set(sc * (0.88 + rnd() * 0.2), sc, sc * (0.88 + rnd() * 0.2));
+      dummy.updateMatrix();
+      sprays.setMatrixAt(idx, dummy.matrix);
+      // 结构层提亮，保证枝的形态和明暗颗粒
+      const shade = 0.62 + Math.pow(rnd(), 0.7) * 0.75;
+      col.setRGB(
+        shade * (0.95 + rnd() * 0.12),
+        shade * (1.00 + rnd() * 0.05),
+        shade * (0.88 + rnd() * 0.12)
+      );
       sprays.setColorAt(idx, col);
       idx++;
     }
@@ -1700,48 +1753,57 @@ function buildWreath3D() {
     wreathGroup.add(bells, slots);
   }
 
-  // 礼物盒：立方体 + 十字丝带（用金属/红色细条），散布环内
+  // 礼物盒：立方体 + 十字缎带 + 顶部小结，每个都略微侧转露出侧面 → 有体积
   {
     const degs = [58, -24, -158, 172, -64, 126, -104, 18, 146, -186, -40, 96];
-    const boxGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
-    const bandGeo = new THREE.BoxGeometry(0.86, 0.16, 0.86);
-    const band2Geo = new THREE.BoxGeometry(0.16, 0.86, 0.86);
+    const boxGeo = new THREE.BoxGeometry(0.72, 0.72, 0.72);
+    const bandGeo = new THREE.BoxGeometry(0.78, 0.15, 0.78);
+    const band2Geo = new THREE.BoxGeometry(0.15, 0.78, 0.78);
+    const knotGeo = new THREE.SphereGeometry(0.15, 10, 8);
     degs.forEach((deg, i) => {
-      const p = ringPos(deg, 0.34, 0.64 + (rnd() - 0.5) * 0.5);
-      const mk = (geo, mat) => {
+      const p = ringPos(deg, 0.36, 0.66 + (rnd() - 0.5) * 0.45);
+      const rotY = (rnd() - 0.5) * 0.95;      // 侧转，露出侧面才有立体感
+      const rotZ = (rnd() - 0.5) * 0.42;
+      const mk = (geo, mat, dy = 0) => {
         const m = new THREE.Mesh(geo, mat);
-        m.position.copy(p);
-        m.rotation.z = (rnd() - 0.5) * 0.5;
+        m.position.set(p.x, p.y + dy, p.z);
+        m.rotation.set(0, rotY, rotZ);
         return m;
       };
-      const gift = mk(boxGeo, giftMats[i % giftMats.length]);
-      wreathGroup.add(gift, mk(bandGeo, metalMat), mk(band2Geo, metalMat));
+      wreathGroup.add(
+        mk(boxGeo, giftMats[i % giftMats.length]),
+        mk(bandGeo, metalMat),
+        mk(band2Geo, metalMat),
+        mk(knotGeo, metalMat, 0.38)
+      );
     });
   }
 
-  // 顶部大蝴蝶结：两片实心缎面瓣 + 中间结 + 两条飘带，立在环的最上方
+  // 顶部大蝴蝶结：两个缎带圆环（中间有孔才像蝴蝶结）+ 结 + 两条飘带
   {
     const bow = new THREE.Group();
-    const petalGeo = new THREE.SphereGeometry(0.6, 18, 14);
-    const mkPetal = (sx) => {
-      const m = new THREE.Mesh(petalGeo, ribbonMat);
-      m.scale.set(1.36, 0.62, 0.24);          // 压扁成缎带翼，不是圆球
-      m.position.set(sx * 0.74, 0.02, 0);
-      m.rotation.z = -sx * 0.36;              // 向外张开
+    const loopGeo = new THREE.TorusGeometry(0.56, 0.27, 10, 26);
+    const mkLoop = (sx) => {
+      const m = new THREE.Mesh(loopGeo, ribbonMat);
+      m.scale.set(1.0, 1.0, 0.52);            // 压扁成缎带面
+      m.position.set(sx * 0.62, 0.10, 0);
+      m.rotation.z = -sx * 0.30;              // 向外张开
+      m.rotation.x = 0.10;
       return m;
     };
-    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), ribbonMat);
-    knot.scale.set(1, 1.06, 0.74);
-    const tailGeo = new THREE.BoxGeometry(0.34, 1.15, 0.14);
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.30, 16, 12), ribbonMat);
+    knot.scale.set(0.94, 1.0, 0.76);
+    const tailGeo = new THREE.BoxGeometry(0.32, 1.25, 0.10);
     const mkTail = (sx) => {
       const m = new THREE.Mesh(tailGeo, ribbonMat);
-      m.position.set(sx * 0.34, -0.92, 0);
-      m.rotation.z = -sx * 0.2;
+      m.position.set(sx * 0.36, -1.02, 0.04);
+      m.rotation.z = -sx * 0.26;
+      m.rotation.x = 0.12;
       return m;
     };
-    bow.add(mkPetal(-1), mkPetal(1), knot, mkTail(-1), mkTail(1));
-    bow.position.set(0, WREATH_R + 0.62, 1.3);
-    bow.scale.setScalar(1.2);
+    bow.add(mkLoop(-1), mkLoop(1), knot, mkTail(-1), mkTail(1));
+    bow.position.set(0, WREATH_R + 0.72, 1.25);
+    bow.scale.setScalar(1.28);
     wreathGroup.add(bow);
   }
 
@@ -3358,7 +3420,8 @@ function animate() {
   if (wreathGroup.visible) {
     const top = Math.min(1, state.wreathK * 1.08);
     const bob = Math.sin(elapsed * 0.42) * 0.055;
-    const sc = 0.975 + 0.025 * Math.min(1, state.wreathK);
+    // 整体放大一点：屏幕上针叶才够大、看得清结构（参考图花环占画幅六成以上）
+    const sc = 1.16 + 0.03 * Math.min(1, state.wreathK);
     wreathGroup.position.y = WREATH_Y + bob;  // 子物体以环心为原点，group 抬到 WREATH_Y
     wreathGroup.scale.set(sc, sc, sc);
     // 所有材质统一淡入；暖灯单独给更高亮度（吃 bloom）
