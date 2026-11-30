@@ -1,95 +1,186 @@
 @echo off
-chcp 65001 >nul
+chcp 936 >nul 2>nul
 setlocal EnableExtensions
 cd /d "%~dp0"
-title åœ£è¯žé­”æ³• Â· æ‰‹åŠ¿åœ£è¯žæ ‘
+title Ê¥µ®Ä§·¨ ¡¤ ÊÖÊÆÊ¥µ®Ê÷
+
+rem ================================================================
+rem  ÖØÒª£º±¾ÎÄ¼þ±ØÐë±£´æÎª GBK ±àÂë¡£
+rem  ´æ³É UTF-8 ÔÙ chcp 65001£¬cmd ¶ÁÅú´¦Àí»áÐÐ´íÎ»£¬°Ñ×¢ÊÍÎ²¶Îµ±ÃüÁîÖ´ÐÐ£¬
+rem  ÔÚ±ðÈËµçÄÔÉÏ±íÏÖÎª¡¸Ë«»÷ºó´°¿ÚÉÁÒ»ÏÂ¾ÍÃ»ÁË£¬ä¯ÀÀÆ÷Ò²Ã»ÆðÀ´¡¹¡£
+rem ================================================================
+rem  ×Ô¼ì£ºstart.bat --noopen   Ö»´òÓ¡½«ÒªÖ´ÐÐµÄÃüÁî£¬²»¿ªä¯ÀÀÆ÷
+rem ================================================================
+set "NOOPEN="
+if /i "%~1"=="--noopen" set "NOOPEN=1"
+
+set "LOG=%~dp0start.log"
+>"%LOG%" echo [%DATE% %TIME%] Æô¶¯
+>>"%LOG%" echo Ä¿Â¼=%CD%
 
 if not exist "index.html" (
   echo.
-  echo [X] æ²¡æ‰¾åˆ° index.html
-  echo     è¯·æŠŠ start.bat æ”¾å›žåœ£è¯žæ ‘æ–‡ä»¶å¤¹ï¼Œå’Œ index.html æ”¾åœ¨ä¸€èµ·å†åŒå‡»ã€‚
+  echo [X] Ã»ÕÒµ½ index.html
+  echo     Çë°Ñ start.bat ·Å»ØÊ¥µ®Ê÷ÎÄ¼þ¼Ð£¬ºÍ index.html ·ÅÔÚÒ»ÆðÔÙË«»÷¡£
   echo.
   pause
   exit /b 1
 )
 
-rem ---- 1. find browser: Edge first, then Chrome ----
-set "BROWSER="
-for %%P in (
-  "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
-  "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
-  "%LocalAppData%\Microsoft\Edge\Application\msedge.exe"
-  "%ProgramFiles%\Google\Chrome\Application\chrome.exe"
-  "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
-  "%LocalAppData%\Google\Chrome\Application\chrome.exe"
-) do (
-  if not defined BROWSER if exist "%%~P" set "BROWSER=%%~P"
-)
-if not defined BROWSER for /f "delims=" %%B in ('where msedge 2^>nul') do if not defined BROWSER set "BROWSER=%%B"
-if not defined BROWSER for /f "delims=" %%B in ('where chrome 2^>nul') do if not defined BROWSER set "BROWSER=%%B"
+rem ÕâÈý¸ö±äÁ¿ÔÚ²¿·ÖÏµÍ³ÉÏ²»´æÔÚ¡£±ØÐëÏÈ¶µµ×³É×ÖÃæÖµ£¬·ñÔòÏÂÃæµÄ for ÁÐ±íÀï
+rem »á³öÏÖÒ»¸öÂãµÄÓÒÀ¨ºÅ£¬Õû¶Î½Å±¾Óï·¨±¨´í£¬´°¿ÚÒ»ÉÁ¾ÍÃ»¡£
+set "PF=%ProgramFiles%"
+if not defined PF set "PF=C:\Program Files"
+set "PF86=%ProgramFiles(x86)%"
+if not defined PF86 set "PF86=C:\Program Files (x86)"
+set "LAD=%LocalAppData%"
+if not defined LAD set "LAD=%USERPROFILE%\AppData\Local"
 
-if not defined BROWSER (
-  echo.
-  echo [X] æ²¡æ‰¾åˆ° Edge æˆ– Chromeã€‚
-  echo     æ‰‹åŠ¿éœ€è¦ Edge ^(Windows è‡ªå¸¦^) æˆ– Chrome æ‰èƒ½è¿è¡Œã€‚
-  echo     çŽ°åœ¨æ”¹ç”¨é»˜è®¤æµè§ˆå™¨æ‰“å¼€ï¼šé¡µé¢èƒ½çœ‹ï¼Œä½†æ‰‹åŠ¿ä¸å¯ç”¨ã€‚
-  echo.
-  start "" "index.html"
-  pause
-  exit /b 1
-)
+call :find_browser
+>>"%LOG%" echo ä¯ÀÀÆ÷=%BROWSER%
+if not defined BROWSER goto :no_browser
+
+rem µØÖ·£º·´Ð±¸Ü»»ÕýÐ±¸Ü£¬ÔÙÆ´Ëæ»ú´®·À»º´æ¡£ÓÃ %RANDOM% ¶ø²»ÊÇÈÕÆÚ£¬
+rem ÃâµÃ²»Í¬µØÇøÈÕÆÚ¸ñÊ½ÀïµÄ¿Õ¸ñºÍÐ±¸Ü°ÑµØÖ·Æ´»µ¡£
+set "FP=%~dp0index.html"
+set "FP=%FP:\=/%"
+set "URL=file:///%FP%?fresh&v=%RANDOM%%RANDOM%%RANDOM%"
+
+rem ä¯ÀÀÆ÷ÅäÖÃÄ¿Â¼±ØÐëÊÇ´¿ ASCII Â·¾¶¡£ÖÐÎÄÓÃ»§ÃûÏÂ %TEMP% ÐÎÈç
+rem C:\Users\ÕÅÈý\AppData\Local\Temp£¬Õâ¸öÂ·¾¶Èû½øÃüÁîÐÐºó»á±»²ÎÊý½âÎöÅª»µ¡£
+set "PROF=%PUBLIC%\xmastree-browser"
+if not defined PUBLIC set "PROF=%TEMP%\xmastree-browser"
+if not exist "%PROF%" mkdir "%PROF%" >nul 2>nul
+if not exist "%PROF%" set "PROF=%TEMP%\xmastree-browser"
+if not exist "%PROF%" mkdir "%PROF%" >nul 2>nul
+>>"%LOG%" echo ÅäÖÃÄ¿Â¼=%PROF%
 
 echo.
-echo   æ­£åœ¨æ‰“å¼€åœ£è¯žæ ‘ï¼Œè¯·ç¨ç­‰ ...
+echo   ÕýÔÚ´ò¿ªÊ¥µ®Ê÷£¬ÇëÉÔµÈ ...
 echo.
 
-set "PROFILE=%TEMP%\xmastree-browser"
-if not exist "%PROFILE%" mkdir "%PROFILE%" >nul 2>nul
+if defined NOOPEN goto :dry
 
-rem ---- 2. launch via PowerShell with a file:/// URI ----
-rem A non-ASCII folder path can be mangled by the console code page, so the
-rem browser receives a broken address and silently exits. Building a proper
-rem percent-encoded file URI avoids that and fixes the silent-close problem.
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$ErrorActionPreference='Stop';" ^
-  "$page = Join-Path (Get-Location).Path 'index.html';" ^
-  "$uri  = ([uri]::new($page)).AbsoluteUri;" ^
-  "$b    = $env:BROWSER;" ^
-  "$prof = $env:PROFILE;" ^
-  "try {" ^
-  "  Start-Process -FilePath $b -ArgumentList @('--allow-file-access-from-files','--new-window','--no-first-run','--no-default-browser-check','--window-size=1440,900',('--user-data-dir=' + $prof),$uri) -ErrorAction Stop;" ^
-  "  Start-Sleep -Milliseconds 1800;" ^
-  "  exit 0" ^
-  "} catch {" ^
-  "  Write-Host ('[!] ' + $_.Exception.Message);" ^
-  "  exit 1" ^
-  "}"
+call :count_browser
+set "N0=%CNT%"
 
-if errorlevel 1 (
-  echo.
-  echo [!] ç”¨åŽŸæ¥çš„é…ç½®æ²¡æ‰“å¼€æˆåŠŸï¼Œæ¢ä¸€ä¸ªå¹²å‡€çš„æµè§ˆå™¨é…ç½®é‡è¯• ...
-  powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "$page = Join-Path (Get-Location).Path 'index.html';" ^
-    "$uri  = ([uri]::new($page)).AbsoluteUri;" ^
-    "$prof = Join-Path $env:TEMP ('xmastree-' + [guid]::NewGuid().ToString('N').Substring(0,8));" ^
-    "$b    = $env:BROWSER;" ^
-    "Start-Process -FilePath $b -ArgumentList @('--allow-file-access-from-files','--new-window','--no-first-run',('--user-data-dir=' + $prof),$uri)"
-  if errorlevel 1 (
-    echo.
-    echo [X] è‡ªåŠ¨æ‰“å¼€å¤±è´¥ï¼Œæ”¹ç”¨ç³»ç»Ÿé»˜è®¤æ–¹å¼æ‰“å¼€ ...
-    start "" "index.html"
-    echo     é¡µé¢åº”è¯¥èƒ½æ‰“å¼€äº†ï¼Œä½†æ²¡æœ‰æ‰‹åŠ¿ã€‚
-    echo     æƒ³ç”¨æ‰‹åŠ¿è¯·å®‰è£…æˆ–ä¿®å¤ Edge / Chrome åŽï¼Œå†åŒå‡» start.batã€‚
-    echo.
-    pause
-    exit /b 1
-  )
-)
+rem ---------- ·½°¸ 1£ºcmd Ö±½Óµ÷ÓÃä¯ÀÀÆ÷£¬²»¾­¹ý PowerShell ----------
+start "" "%BROWSER%" --allow-file-access-from-files --new-window --no-first-run --no-default-browser-check --window-size=1440,900 "--user-data-dir=%PROF%" "%URL%"
+>>"%LOG%" echo ·½°¸1 ÒÑ·¢³ö start
+call :wait_count
+if %CNT% GTR %N0% goto :opened
 
-echo   å·²å‘å‡ºæ‰“å¼€æŒ‡ä»¤ã€‚
+rem ---------- ·½°¸ 2£º½»¸ø PowerShell£¬»»Ò»¸öÈ«ÐÂÅäÖÃÄ¿Â¼ ----------
+echo   [!] µÚÒ»ÏÂÃ»ÆðÀ´£¬»»¸ö·½Ê½ÔÙÊÔ ...
+>>"%LOG%" echo ·½°¸2 Æô¶¯
+set "PS1=%TEMP%\xmastree_open.ps1"
+set "XB_PROF=%TEMP%\xmastree-%RANDOM%"
+> "%PS1%" echo $ErrorActionPreference = 'Stop'
+>>"%PS1%" echo try {
+>>"%PS1%" echo   $a = '--allow-file-access-from-files --new-window --no-first-run --no-default-browser-check --window-size=1440,900'
+>>"%PS1%" echo   $a = $a + ' --user-data-dir="' + $env:XB_PROF + '"'
+>>"%PS1%" echo   $a = $a + ' "' + $env:XB_URL + '"'
+>>"%PS1%" echo   Start-Process -FilePath $env:XB_BROWSER -ArgumentList $a -ErrorAction Stop
+>>"%PS1%" echo   exit 0
+>>"%PS1%" echo } catch {
+>>"%PS1%" echo   Write-Host $_.Exception.Message
+>>"%PS1%" echo   exit 1
+>>"%PS1%" echo }
+set "XB_BROWSER=%BROWSER%"
+set "XB_URL=%URL%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PS1%" >>"%LOG%" 2>&1
+if errorlevel 1 (>>"%LOG%" echo ·½°¸2 ·µ»ØÊ§°Ü)
+call :wait_count
+if %CNT% GTR %N0% goto :opened
+
+rem ---------- ·½°¸ 3£º½»¸øÏµÍ³Ä¬ÈÏä¯ÀÀÆ÷ ----------
+rem ÊÖÊÆ¶à°ëÓÃ²»ÁË£¬µ«Ò³ÃæÒ»¶¨´òµÃ¿ª£¬±ÈÊ²Ã´¶¼²»·¢ÉúÇ¿
+>>"%LOG%" echo ·½°¸3 ¸ÄÓÃÄ¬ÈÏä¯ÀÀÆ÷
 echo.
-echo   * ç¬¬ä¸€æ¬¡ä¼šé—®æ‘„åƒå¤´æƒé™ï¼Œç‚¹ã€Œå…è®¸ã€å°±èƒ½ç”¨æ‰‹åŠ¿
-echo   * è¿™ä¸ªé»‘çª—å£å¯ä»¥ç›´æŽ¥å…³æŽ‰ï¼Œä¸å½±å“é¡µé¢
+echo   [!] Ã»ÄÜÔÚ Edge / Chrome Àï´ò¿ª£¬¸ÄÓÃÏµÍ³Ä¬ÈÏä¯ÀÀÆ÷¡£
+echo       Ò³ÃæÄÜÕý³£¿´£¬µ«ÊÖÊÆ¿ÉÄÜ²»¿ÉÓÃ¡£
+echo       ÏëÓÃÊÖÊÆ£¬ÇëÏÈÐÞºÃ Edge£¨Windows ×Ô´ø£©»ò Chrome£¬ÔÙË«»÷ start.bat¡£
+echo.
+start "" "%~dp0index.html"
+pause
+exit /b 1
+
+:opened
+>>"%LOG%" echo ³É¹¦
+echo.
+echo   ÒÑ´ò¿ª¡£
+echo   * µÚÒ»´Î»áÎÊÉãÏñÍ·È¨ÏÞ£¬µã¡¸ÔÊÐí¡¹¾ÍÄÜÓÃÊÖÊÆ
+echo   * Õâ¸öºÚ´°¿Ú¿ÉÒÔÖ±½Ó¹Øµô£¬²»Ó°ÏìÒ³Ãæ
 echo.
 ping -n 4 127.0.0.1 >nul
 exit /b 0
+
+:no_browser
+>>"%LOG%" echo Î´ÕÒµ½ Edge / Chrome
+echo.
+echo [X] Ã»ÕÒµ½ Edge »ò Chrome¡£
+echo     ÊÖÊÆÐèÒª Edge£¨Windows ×Ô´ø£©»ò Chrome ²ÅÄÜÔËÐÐ¡£
+echo     ÏÖÔÚ¸ÄÓÃÄ¬ÈÏä¯ÀÀÆ÷´ò¿ª£ºÒ³ÃæÄÜ¿´£¬µ«ÊÖÊÆ²»¿ÉÓÃ¡£
+echo.
+start "" "%~dp0index.html"
+pause
+exit /b 1
+
+:dry
+echo   [dry] ä¯ÀÀÆ÷   = "%BROWSER%"
+echo   [dry] ÅäÖÃÄ¿Â¼ = "%PROF%"
+echo   [dry] µØÖ·     = "%URL%"
+exit /b 0
+
+rem ================================================================
+rem  ×Ó¹ý³Ì
+rem ================================================================
+
+:find_browser
+set "BROWSER="
+rem ÏÈ²é×¢²á±íµÇ¼ÇµÄ°²×°Â·¾¶£¬ÄÜ¸²¸Ç×°µ½·ÇÄ¬ÈÏÄ¿Â¼µÄÇé¿ö
+for %%K in (
+  "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe"
+  "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe"
+  "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"
+  "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"
+) do if not defined BROWSER call :reg_lookup %%K
+if defined BROWSER goto :eof
+rem ÔÙ°´³£¼û°²×°Î»ÖÃÕÒ
+for %%P in (
+  "%PF86%\Microsoft\Edge\Application\msedge.exe"
+  "%PF%\Microsoft\Edge\Application\msedge.exe"
+  "%LAD%\Microsoft\Edge\Application\msedge.exe"
+  "%PF%\Google\Chrome\Application\chrome.exe"
+  "%PF86%\Google\Chrome\Application\chrome.exe"
+  "%LAD%\Google\Chrome\Application\chrome.exe"
+) do if not defined BROWSER if exist "%%~P" set "BROWSER=%%~P"
+if defined BROWSER goto :eof
+rem ×îºó´Ó PATH ÀïÕÒ
+for %%A in (msedge.exe chrome.exe) do if not defined BROWSER call :path_lookup %%A
+goto :eof
+
+:reg_lookup
+for /f "tokens=2,*" %%A in ('reg query "%~1" /ve 2^>nul ^| findstr /i "REG_"') do (
+  if not defined BROWSER set "CAND=%%B"
+)
+if not defined CAND goto :eof
+set "CAND=%CAND:"=%"
+if exist "%CAND%" set "BROWSER=%CAND%"
+set "CAND="
+goto :eof
+
+:path_lookup
+for /f "delims=" %%B in ('where %~1 2^>nul') do if not defined BROWSER if exist "%%~B" set "BROWSER=%%~B"
+goto :eof
+
+:count_browser
+set "CNT=0"
+for /f %%C in ('tasklist /fi "IMAGENAME eq msedge.exe" /nh 2^>nul ^| findstr /i /c:"msedge.exe"') do set /a CNT+=1
+for /f %%C in ('tasklist /fi "IMAGENAME eq chrome.exe" /nh 2^>nul ^| findstr /i /c:"chrome.exe"') do set /a CNT+=1
+goto :eof
+
+:wait_count
+ping -n 4 127.0.0.1 >nul
+call :count_browser
+goto :eof

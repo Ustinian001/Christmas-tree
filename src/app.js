@@ -600,6 +600,10 @@ function heartTargets(n, seed, out) {
 const WREATH_R = 4.82;     // 环中心线半径（世界单位）
 const WREATH_T = 1.61;     // 环带半宽（世界单位）
 const WREATH_Y = 7.0;      // 环心高度
+// 花环整体缩放：0.88 + 0.02（淡入）≈ 0.90。页面启动的版本提示里也会报这个值，
+// 对不上就说明看到的是旧页面。
+// 尺寸迭代记录：1.19（初版）→ 1.04 → 0.86 → 0.75（偏小）→ 0.80（仍偏小）→ 0.90
+const WREATH_SCALE = 0.88;
 const WREATH_BUNCH = 300;  // 形变过渡用的粒子束数
 
 const WR_S = 1500;         // 贴图边长
@@ -1887,9 +1891,12 @@ function buildWreath3D() {
 
   // b 是管角：π/2 = 正前 → 0 = 外缘 → -π/2(3π/2) = 背面 → π = 内缘。
   // n 是数量，dA/dB 是该层的明暗范围（背面和深处压暗）。
+  // 正面组和背面组必须同数量、同枝长、同张角 —— 上一版 700 对 460，
+  // 装饰就算一样，转过去还是「一面茂密一面稀疏」。两面都是 660 片后，
+  // 正反看上去才是同一圈松枝。
   const BOUGH_GROUPS = [
-    { n: 700, b0: Math.PI / 2 - 1.02, b1: Math.PI / 2 + 1.02, sA: 1.40, sB: 2.00, dA: 0.66, dB: 1.00, sweep: 0.92 },
-    { n: 460, b0: Math.PI * 1.5 - 0.95, b1: Math.PI * 1.5 + 0.95, sA: 1.30, sB: 1.90, dA: 0.82, dB: 1.22, sweep: 0.90 },
+    { n: 660, b0: Math.PI / 2 - 1.02, b1: Math.PI / 2 + 1.02, sA: 1.40, sB: 2.00, dA: 0.72, dB: 1.04, sweep: 0.92 },
+    { n: 660, b0: Math.PI * 1.5 - 1.02, b1: Math.PI * 1.5 + 1.02, sA: 1.40, sB: 2.00, dA: 0.78, dB: 1.10, sweep: 0.92 },
     { n: 540, b0: -0.62, b1: 0.62, sA: 1.10, sB: 1.62, dA: 0.70, dB: 1.04, sweep: 0.95 },
     { n: 400, b0: Math.PI - 0.62, b1: Math.PI + 0.62, sA: 1.05, sB: 1.55, dA: 0.46, dB: 0.76, sweep: 0.95 },
     { n: 270, b0: 0, b1: TAU, sA: 1.20, sB: 1.80, dA: 0.48, dB: 0.84, sweep: 0.85 },
@@ -1945,9 +1952,9 @@ function buildWreath3D() {
       const w1 = Math.sin(a * 2.7 + 0.8) * 0.5 + 0.5;
       const w2 = Math.sin(a * 6.3 + 2.4) * 0.5 + 0.5;
       const wave = w1 * 0.65 + w2 * 0.35;
-      // 正前 1.0 → 边缘 0.89 → 背面 0.78：背面别再压成一块黑饼，
-      // 两面亮度接近，装饰看起来才是同一套东西
-      const frontF = 0.78 + 0.22 * (0.5 + 0.5 * sb);
+      // 正前 1.0 → 边缘 0.92 → 背面 0.84：两面亮度基本一致，
+      // 只是留一点点转折，否则整圈像贴了同一张平面图
+      const frontF = 0.84 + 0.16 * (0.5 + 0.5 * sb);
       const shade = (gp.dA + (gp.dB - gp.dA) * (0.18 + 0.82 * wave) + (rnd() - 0.5) * 0.12) * frontF;
       ccol.setRGB(
         shade * (0.96 + rnd() * 0.10),
@@ -2654,6 +2661,20 @@ const photoSlots = [];
 {
   const rnd = mulberry32(888);
   const N = 18;                       // 花环上正好一圈
+  const HALF = N / 2;
+  // 环上第 i 个球和第 N-1-i 个球，正好是「绕 Y 翻 180°」互换的一对。
+  // 让这一对的 z 相反、球径相同，翻到背面时同一位置的球才不会突然变大变小
+  // —— 否则装饰两面一样了，照片球那一圈看着还是两张不同的图。
+  const pair = [];
+  for (let k = 0; k < HALF; k++) {
+    pair.push({
+      z: Math.cos(k * 2.39996323) * 1.12,
+      jr: (rnd() - 0.5) * 0.16,
+      scale: 0.82 + rnd() * 0.3,
+      scaleW: 1.22 + rnd() * 0.14,
+      phase: rnd() * TAU
+    });
+  }
   for (let i = 0; i < N; i++) {
     // 树上：沿高度螺旋挂一圈
     const t = 0.2 + (i / N) * 0.45 + (i % 3) * 0.012;
@@ -2661,16 +2682,17 @@ const photoSlots = [];
     const r = surfRadius(t) * 1.03;
     // 花环：从 12 点开始顺时针均匀嵌在环带上
     const wa = Math.PI * 0.5 - (15 + i * 330 / (N - 1)) * Math.PI / 180;
-    const wr = WREATH_R + WREATH_T * (0.26 + (rnd() - 0.5) * 0.16);
+    const p = pair[Math.min(i, N - 1 - i)];
+    const wr = WREATH_R + WREATH_T * (0.26 + p.jr);
     // 球沿环体截面「前后」交替分布：不再是全挤在正面一层，侧看才有一圈立体感
-    const wz = Math.cos(i * 2.39996323) * 1.12;
+    const wz = (i < HALF ? 1 : -1) * p.z;
     photoSlots.push({
       tree: new THREE.Vector3(Math.cos(a) * r, t * TREE_H, Math.sin(a) * r),
       scatter: new THREE.Vector3((rnd() - 0.5) * 40, 0.5 + rnd() * 18, 2 + rnd() * 9),
       wreath: new THREE.Vector3(Math.cos(wa) * wr, WREATH_Y + Math.sin(wa) * wr, wz),
-      scale: 0.82 + rnd() * 0.3,
-      scaleW: 1.22 + rnd() * 0.14,     // 花环上的球径 ≈ 环带宽度的三分之一
-      phase: rnd() * TAU
+      scale: p.scale,
+      scaleW: p.scaleW,                // 花环上的球径 ≈ 环带宽度的三分之一
+      phase: p.phase
     });
   }
 }
@@ -3156,6 +3178,16 @@ let landmarker = null, camOn = false, camStarting = false;
 let lastDetect = 0, lastVideoTime = -1;
 let lastFire = 0;
 let gestureRot = null;
+// 按 B 键在「正面 / 背面」之间翻：鼠标拖动 0.006 弧度每像素，
+// 转到 180° 要拖 1100 多像素，实际上很难拖准，想看清背面只能靠这个键。
+let wreathBackView = false;
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'b' && e.key !== 'B') return;
+  if (state.mode !== 'wreath') return;
+  wreathBackView = !wreathBackView;
+  state.userRot = 0;
+  gestureRot = null;
+});
 // 手横向位置 → 星光摆动的目标值与当前值（-1 左 … +1 右）
 let swayTX = 0, swayX = 0;
 // 双手拉开 → 镜头推近的量（0 原始机位 … 1 推到最近）
@@ -3631,8 +3663,9 @@ function animate() {
     state.userRot += (gestureRot - state.userRot) * 0.06;
   }
   // 立体物件：小幅转动 + 轻微俯仰，露出前后厚度；正面仍大致对着镜头，不晃。
+  // 按 B 键时直接翻到 180°（wreathBackView），摆动照旧叠在上面。
   const targetRot = isWreath
-    ? Math.sin(elapsed * 0.26) * 0.17 + state.userRot * 0.45
+    ? (wreathBackView ? Math.PI : 0) + Math.sin(elapsed * 0.26) * 0.17 + state.userRot * 0.45
     : isHeart
       ? Math.sin(elapsed * 0.34) * 0.20 + state.userRot * 0.4
       : state.userRot + Math.sin(elapsed * 0.16) * 0.045 + elapsed * 0.035 * state.spin;
@@ -3802,8 +3835,8 @@ function animate() {
   if (wreathGroup.visible) {
     const top = Math.min(1, state.wreathK * 1.08);
     const bob = Math.sin(elapsed * 0.42) * 0.055;
-    // 整体尺寸：之前 1.19 在宽屏上顶到画幅边缘，收一档更透气得体
-    const sc = 1.10 + 0.02 * Math.min(1, state.wreathK);
+    // 整体尺寸。1.02 → 0.86 → 0.75 → 0.80 → 0.90（用户仍觉得小，继续放大）
+    const sc = WREATH_SCALE + 0.02 * Math.min(1, state.wreathK);
     wreathGroup.position.y = WREATH_Y + bob;  // 子物体以环心为原点，group 抬到 WREATH_Y
     wreathGroup.scale.set(sc, sc, sc);
     // 所有材质统一淡入；暖灯单独给更高亮度（吃 bloom）
@@ -3836,8 +3869,8 @@ function animate() {
     } else {
       tmpVec.copy(u.slot[photoMode]);
       if (photoMode === 'wreath') {
-        // 花环整体收了一档，球的位置和球径一起收，否则会相对环带往外漂
-        const wk = 0.93;
+        // 花环整体缩放，球的位置和球径按同比例收（0.90/1.19），保持贴合环带
+        const wk = 0.76;
         tmpVec.x *= wk;
         tmpVec.y = WREATH_Y + (tmpVec.y - WREATH_Y) * wk;
         tmpVec.z *= wk;
@@ -3853,7 +3886,7 @@ function animate() {
     else sp.position.lerp(tmpVec, 0.055);
     const target = photoMode === 'tree' ? u.base
       : heartMode ? u.base * 0.92
-      : photoMode === 'wreath' ? u.slot.scaleW * 0.93
+      : photoMode === 'wreath' ? u.slot.scaleW * 0.76
       : u.base * 1.35;
     const cur = sp.scale.x;
     sp.scale.setScalar(cur + (target - cur) * 0.06);
@@ -3907,6 +3940,9 @@ setTimeout(onResize, 320);
 
 /* ---------------------------- 启动 ---------------------------- */
 const INSTANT = location.search.includes('instant');   // 调试/截图用：跳过所有过渡
+// 构建时间由 build.py 注入。start.bat 打开时会带 ?fresh，页面右下角弹一下版本号，
+// 用来判断「我看到的是不是刚构建的这一版」——本地 file:// 页面太容易被旧窗口骗到。
+const BUILD_STAMP = '__BUILD_STAMP__';
 const hashMode = (location.hash || '').replace('#', '');
 setMode(MODE_FN[hashMode] ? hashMode : 'tree', true);
 if (INSTANT) {
@@ -3915,6 +3951,13 @@ if (INSTANT) {
   state.morph = 1; morphT = 1;
 }
 animate();
+
+// 从 start.bat 打开时会带 ?fresh：弹一下这次构建的时间和花环缩放值，
+// 两样都能对上才说明不是旧窗口
+if (location.search.includes('fresh')) {
+  const pct = Math.round((WREATH_SCALE + 0.02) * 100);
+  setTimeout(() => toast(`页面已更新 · ${BUILD_STAMP} · 花环 ${pct}%`, 3600), 1100);
+}
 
 // 花环贴图比较重，等首屏稳定后在空闲时间里预生成
 const warmWreath = () => (window.requestIdleCallback

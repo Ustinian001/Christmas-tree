@@ -24,3 +24,6 @@ serve.ps1
 
 # 本地验收截图
 .shots/
+
+# start.bat 运行时日志
+start.log

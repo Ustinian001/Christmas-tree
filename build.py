@@ -5,6 +5,7 @@
 import re
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).parent
@@ -30,6 +31,8 @@ def main() -> int:
     code = bundle.read_text(encoding="utf-8")
     # 防止内联后出现 </script> 提前闭合
     code = code.replace("</script>", "<\\/script>")
+    # 构建时间戳：页面用 ?fresh 打开时会弹出来，方便判断看到的是不是这一版
+    code = code.replace("__BUILD_STAMP__", datetime.now().strftime("%m-%d %H:%M"))
 
     template = (ROOT / "template.html").read_text(encoding="utf-8")
     html = template.replace("<!--APP_BUNDLE-->", "<script>\n" + code + "\n    </script>")

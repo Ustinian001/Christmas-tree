@@ -221,6 +221,8 @@
   .gate-ico{font-size:26px;margin-bottom:12px;opacity:.9}
   .gate-card h3{font-size:14px;letter-spacing:.14em;color:#f3e6c8;font-weight:400;margin-bottom:12px}
   .gate-card p{font-size:11px;line-height:2;letter-spacing:.06em;color:rgba(233,225,208,.56)}
+  .gate-card p.gate-note{margin-top:12px;padding-top:12px;font-size:10.5px;
+    border-top:1px solid rgba(233,225,208,.10);color:rgba(233,225,208,.42)}
   .gate-card b{color:var(--gold);font-weight:400}
   .gate-row{display:flex;gap:9px;margin-top:20px;justify-content:center;flex-wrap:wrap}
 
@@ -371,6 +373,8 @@
        而手势模型有 30MB，必须从磁盘读。<br>
        请关掉这个页面，双击文件夹里的 <b>start.bat</b> —— 它会用放行权限的方式打开同一个页面。<br>
        其他功能（圣诞树、照片、花环）不受影响，可以正常看。</p>
+    <p class="gate-note">双击 start.bat 后窗口闪一下就没了？同目录会留下 <b>start.log</b>，
+       把它发给我就能看出卡在哪一步。</p>
     <div class="gate-row">
       <button class="tbtn gold" id="noticeGo">我已用 start.bat 打开</button>
       <button class="tbtn" id="noticeClose">先看效果</button>

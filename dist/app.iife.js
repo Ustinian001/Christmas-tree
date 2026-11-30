@@ -25876,6 +25876,7 @@ void main(){
   var WREATH_R = 4.82;
   var WREATH_T = 1.61;
   var WREATH_Y = 7;
+  var WREATH_SCALE = 0.88;
   var WREATH_BUNCH = 300;
   var WR_S = 1500;
   var WR_RP = 455;
@@ -26808,8 +26809,8 @@ void main(){
     const boughGeo = new PlaneGeometry(1, 1);
     boughGeo.translate(0, 0.5, 0);
     const BOUGH_GROUPS = [
-      { n: 700, b0: Math.PI / 2 - 1.02, b1: Math.PI / 2 + 1.02, sA: 1.4, sB: 2, dA: 0.66, dB: 1, sweep: 0.92 },
-      { n: 460, b0: Math.PI * 1.5 - 0.95, b1: Math.PI * 1.5 + 0.95, sA: 1.3, sB: 1.9, dA: 0.82, dB: 1.22, sweep: 0.9 },
+      { n: 660, b0: Math.PI / 2 - 1.02, b1: Math.PI / 2 + 1.02, sA: 1.4, sB: 2, dA: 0.72, dB: 1.04, sweep: 0.92 },
+      { n: 660, b0: Math.PI * 1.5 - 1.02, b1: Math.PI * 1.5 + 1.02, sA: 1.4, sB: 2, dA: 0.78, dB: 1.1, sweep: 0.92 },
       { n: 540, b0: -0.62, b1: 0.62, sA: 1.1, sB: 1.62, dA: 0.7, dB: 1.04, sweep: 0.95 },
       { n: 400, b0: Math.PI - 0.62, b1: Math.PI + 0.62, sA: 1.05, sB: 1.55, dA: 0.46, dB: 0.76, sweep: 0.95 },
       { n: 270, b0: 0, b1: TAU, sA: 1.2, sB: 1.8, dA: 0.48, dB: 0.84, sweep: 0.85 }
@@ -26852,7 +26853,7 @@ void main(){
         const w1 = Math.sin(a2 * 2.7 + 0.8) * 0.5 + 0.5;
         const w2 = Math.sin(a2 * 6.3 + 2.4) * 0.5 + 0.5;
         const wave = w1 * 0.65 + w2 * 0.35;
-        const frontF = 0.78 + 0.22 * (0.5 + 0.5 * sb);
+        const frontF = 0.84 + 0.16 * (0.5 + 0.5 * sb);
         const shade = (gp.dA + (gp.dB - gp.dA) * (0.18 + 0.82 * wave) + (rnd() - 0.5) * 0.12) * frontF;
         ccol.setRGB(
           shade * (0.96 + rnd() * 0.1),
@@ -27576,21 +27577,33 @@ void main(){
   {
     const rnd = mulberry32(888);
     const N2 = 18;
+    const HALF = N2 / 2;
+    const pair = [];
+    for (let k2 = 0; k2 < HALF; k2++) {
+      pair.push({
+        z: Math.cos(k2 * 2.39996323) * 1.12,
+        jr: (rnd() - 0.5) * 0.16,
+        scale: 0.82 + rnd() * 0.3,
+        scaleW: 1.22 + rnd() * 0.14,
+        phase: rnd() * TAU
+      });
+    }
     for (let i2 = 0; i2 < N2; i2++) {
       const t2 = 0.2 + i2 / N2 * 0.45 + i2 % 3 * 0.012;
       const a2 = i2 * 2.4 + 0.3;
       const r2 = surfRadius(t2) * 1.03;
       const wa2 = Math.PI * 0.5 - (15 + i2 * 330 / (N2 - 1)) * Math.PI / 180;
-      const wr2 = WREATH_R + WREATH_T * (0.26 + (rnd() - 0.5) * 0.16);
-      const wz = Math.cos(i2 * 2.39996323) * 1.12;
+      const p2 = pair[Math.min(i2, N2 - 1 - i2)];
+      const wr2 = WREATH_R + WREATH_T * (0.26 + p2.jr);
+      const wz = (i2 < HALF ? 1 : -1) * p2.z;
       photoSlots.push({
         tree: new Vector3(Math.cos(a2) * r2, t2 * TREE_H, Math.sin(a2) * r2),
         scatter: new Vector3((rnd() - 0.5) * 40, 0.5 + rnd() * 18, 2 + rnd() * 9),
         wreath: new Vector3(Math.cos(wa2) * wr2, WREATH_Y + Math.sin(wa2) * wr2, wz),
-        scale: 0.82 + rnd() * 0.3,
-        scaleW: 1.22 + rnd() * 0.14,
+        scale: p2.scale,
+        scaleW: p2.scaleW,
         // 花环上的球径 ≈ 环带宽度的三分之一
-        phase: rnd() * TAU
+        phase: p2.phase
       });
     }
   }
@@ -28058,6 +28071,14 @@ void main(){
   var lastVideoTime = -1;
   var lastFire = 0;
   var gestureRot = null;
+  var wreathBackView = false;
+  window.addEventListener("keydown", (e2) => {
+    if (e2.key !== "b" && e2.key !== "B") return;
+    if (state.mode !== "wreath") return;
+    wreathBackView = !wreathBackView;
+    state.userRot = 0;
+    gestureRot = null;
+  });
   var swayTX = 0;
   var swayX = 0;
   var zoomKT = 0;
@@ -28484,7 +28505,7 @@ void main(){
     if (gestureRot !== null) {
       state.userRot += (gestureRot - state.userRot) * 0.06;
     }
-    const targetRot = isWreath ? Math.sin(elapsed * 0.26) * 0.17 + state.userRot * 0.45 : isHeart ? Math.sin(elapsed * 0.34) * 0.2 + state.userRot * 0.4 : state.userRot + Math.sin(elapsed * 0.16) * 0.045 + elapsed * 0.035 * state.spin;
+    const targetRot = isWreath ? (wreathBackView ? Math.PI : 0) + Math.sin(elapsed * 0.26) * 0.17 + state.userRot * 0.45 : isHeart ? Math.sin(elapsed * 0.34) * 0.2 + state.userRot * 0.4 : state.userRot + Math.sin(elapsed * 0.16) * 0.045 + elapsed * 0.035 * state.spin;
     if (ROT_FIXED !== null) world.rotation.y = ROT_FIXED;
     else world.rotation.y += (targetRot - world.rotation.y) * 0.06;
     const tiltWant = -state.pointer.y * 0.03 + (isWreath ? Math.sin(elapsed * 0.31) * 0.055 : 0) + (isHeart ? Math.sin(elapsed * 0.37) * 0.075 : 0);
@@ -28608,7 +28629,7 @@ void main(){
     if (wreathGroup.visible) {
       const top = Math.min(1, state.wreathK * 1.08);
       const bob = Math.sin(elapsed * 0.42) * 0.055;
-      const sc2 = 1.1 + 0.02 * Math.min(1, state.wreathK);
+      const sc2 = WREATH_SCALE + 0.02 * Math.min(1, state.wreathK);
       wreathGroup.position.y = WREATH_Y + bob;
       wreathGroup.scale.set(sc2, sc2, sc2);
       for (let i2 = 0; i2 < wreathParts.length; i2++) {
@@ -28634,7 +28655,7 @@ void main(){
       } else {
         tmpVec.copy(u2.slot[photoMode]);
         if (photoMode === "wreath") {
-          const wk = 0.93;
+          const wk = 0.76;
           tmpVec.x *= wk;
           tmpVec.y = WREATH_Y + (tmpVec.y - WREATH_Y) * wk;
           tmpVec.z *= wk;
@@ -28648,7 +28669,7 @@ void main(){
       }
       if (INSTANT) sp.position.copy(tmpVec);
       else sp.position.lerp(tmpVec, 0.055);
-      const target = photoMode === "tree" ? u2.base : heartMode ? u2.base * 0.92 : photoMode === "wreath" ? u2.slot.scaleW * 0.93 : u2.base * 1.35;
+      const target = photoMode === "tree" ? u2.base : heartMode ? u2.base * 0.92 : photoMode === "wreath" ? u2.slot.scaleW * 0.76 : u2.base * 1.35;
       const cur = sp.scale.x;
       sp.scale.setScalar(cur + (target - cur) * 0.06);
     });
@@ -28694,6 +28715,7 @@ void main(){
   requestAnimationFrame(() => onResize());
   setTimeout(onResize, 320);
   var INSTANT = location.search.includes("instant");
+  var BUILD_STAMP = "__BUILD_STAMP__";
   var hashMode = (location.hash || "").replace("#", "");
   setMode(MODE_FN[hashMode] ? hashMode : "tree", true);
   if (INSTANT) {
@@ -28703,6 +28725,10 @@ void main(){
     morphT = 1;
   }
   animate();
+  if (location.search.includes("fresh")) {
+    const pct = Math.round((WREATH_SCALE + 0.02) * 100);
+    setTimeout(() => toast(`\u9875\u9762\u5DF2\u66F4\u65B0 \xB7 ${BUILD_STAMP} \xB7 \u82B1\u73AF ${pct}%`, 3600), 1100);
+  }
   var warmWreath = () => window.requestIdleCallback ? requestIdleCallback(ensureWreathTexture, { timeout: 4e3 }) : setTimeout(ensureWreathTexture, 1800);
   setTimeout(warmWreath, 900);
   window.__wb = {
