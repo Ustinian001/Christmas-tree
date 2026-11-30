@@ -1470,6 +1470,33 @@ function makeNormalMapFromCanvas(srcCanvas) {
 }
 
 
+
+/* 一小张金色反射用的环境图（暖白在上、暗棕在下 + 一处高光）。
+   暗场里没有 scene.environment，纯金属材质会发乌发灰，
+   给金饰单独挂一张，才有「亮金 + 高光」的金属感。 */
+function goldEnvTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 64;
+  const g = c.getContext('2d');
+  const lg = g.createLinearGradient(0, 0, 0, 64);
+  lg.addColorStop(0, '#fff8e2');
+  lg.addColorStop(0.34, '#e8c072');
+  lg.addColorStop(0.58, '#6b5222');
+  lg.addColorStop(1, '#0d0905');
+  g.fillStyle = lg;
+  g.fillRect(0, 0, 128, 64);
+  const rg = g.createRadialGradient(36, 16, 0, 36, 16, 26);
+  rg.addColorStop(0, 'rgba(255,255,246,1)');
+  rg.addColorStop(0.4, 'rgba(255,238,190,0.55)');
+  rg.addColorStop(1, 'rgba(255,238,190,0)');
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 128, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /* 画一只缎带蝴蝶结（贴图）。
    几何体挤出做不出「缎带绕成的环」那种褶皱和高光，越做越像红气球；
    直接用 Canvas 画：两片带中孔的环 + 带折痕的飘带 + 中间收紧的结。
@@ -1558,14 +1585,10 @@ function makeBowTexture() {
     g.bezierCurveTo(372, -88, 360, 30, 294, 68);
     g.bezierCurveTo(206, 116, 92, 78, 16, 34);
     g.closePath();
-    // 掏空 = 缎带环。用 evenodd 让内圈变成透明的洞
-    g.moveTo(168, -10);
-    g.bezierCurveTo(178, -38, 250, -46, 292, -26);
-    g.bezierCurveTo(318, -12, 306, 14, 268, 16);
-    g.bezierCurveTo(220, 18, 168, 12, 168, -10);
-    g.closePath();
+    // 翼是实心的缎带环。之前用 evenodd 掏了个透明洞，洞底是黑夜，
+    // 渲染出来就是两只「猫眼」。实心 + 内侧暗面才有布料折叠的厚度。
     g.fillStyle = ribbonGrad(30, -180, 300, 120, lite);
-    g.fill('evenodd');
+    g.fill();
 
     // 上下再压一道，翼才有圆弧：上缘受光，下缘进暗
     g.globalCompositeOperation = 'source-atop';
@@ -1599,12 +1622,23 @@ function makeBowTexture() {
     g.bezierCurveTo(92, -132, 218, -160, 296, -116);
     g.stroke();
 
-    // 内孔的边缘也要有一道亮边，洞才有「厚度」
-    g.strokeStyle = 'rgba(255,205,192,0.30)';
-    g.lineWidth = 9;
+    // 内侧折叠：深红暗面 + 上沿一道亮边，环心才凹进去
     g.beginPath();
-    g.moveTo(168, -10);
-    g.bezierCurveTo(178, -38, 250, -46, 292, -26);
+    g.moveTo(170, -12);
+    g.bezierCurveTo(180, -40, 250, -48, 290, -28);
+    g.bezierCurveTo(314, -14, 304, 12, 266, 14);
+    g.bezierCurveTo(220, 16, 170, 10, 170, -12);
+    g.closePath();
+    const hg = g.createLinearGradient(180, -40, 280, 10);
+    hg.addColorStop(0, 'rgba(70,4,9,0.72)');
+    hg.addColorStop(1, 'rgba(150,20,26,0.55)');
+    g.fillStyle = hg;
+    g.fill();
+    g.strokeStyle = 'rgba(255,205,192,0.26)';
+    g.lineWidth = 8;
+    g.beginPath();
+    g.moveTo(170, -12);
+    g.bezierCurveTo(180, -40, 250, -48, 290, -28);
     g.stroke();
 
     g.globalCompositeOperation = 'source-over';
@@ -1854,7 +1888,7 @@ function buildWreath3D() {
   // n 是数量，dA/dB 是该层的明暗范围（背面和深处压暗）。
   const BOUGH_GROUPS = [
     { n: 700, b0: Math.PI / 2 - 1.02, b1: Math.PI / 2 + 1.02, sA: 1.40, sB: 2.00, dA: 0.66, dB: 1.00, sweep: 0.92 },
-    { n: 460, b0: Math.PI * 1.5 - 0.95, b1: Math.PI * 1.5 + 0.95, sA: 1.30, sB: 1.90, dA: 0.52, dB: 0.88, sweep: 0.90 },
+    { n: 460, b0: Math.PI * 1.5 - 0.95, b1: Math.PI * 1.5 + 0.95, sA: 1.30, sB: 1.90, dA: 0.82, dB: 1.22, sweep: 0.90 },
     { n: 540, b0: -0.62, b1: 0.62, sA: 1.10, sB: 1.62, dA: 0.70, dB: 1.04, sweep: 0.95 },
     { n: 400, b0: Math.PI - 0.62, b1: Math.PI + 0.62, sA: 1.05, sB: 1.55, dA: 0.46, dB: 0.76, sweep: 0.95 },
     { n: 270, b0: 0, b1: TAU, sA: 1.20, sB: 1.80, dA: 0.48, dB: 0.84, sweep: 0.85 },
@@ -1930,80 +1964,179 @@ function buildWreath3D() {
   wreathParts.push(boughMat);
 
   // ---- 3. 立体挂饰 ----
-  const metalMat = new THREE.MeshStandardMaterial({
-    color: 0xffdf8e, roughness: 0.26, metalness: 0.68,
-    emissive: 0x8a5c12, emissiveIntensity: 0.85,
+  // 全部按「环管表面坐标」摆放：给定环角 deg 和管角 b，直接算出管面点与法线，
+  // 再把挂饰的 +Z 对齐法线、+Y 对齐世界上方。
+  // 这样正面 / 外缘 / 背面看到的装饰都长在松枝上，而不是浮在一个平面上，
+  // 前后各挂一半，花环转到哪一面都不会空。
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xffd05a, roughness: 0.30, metalness: 0.18,
+    envMap: goldEnvTexture(), envMapIntensity: 0.75,
+    emissive: 0x59380a, emissiveIntensity: 0.55,
+    transparent: true, opacity: 0, depthWrite: true
+  });
+  const giftMat = new THREE.MeshStandardMaterial({
+    color: 0xe21f28, roughness: 0.58, metalness: 0.05,
+    emissive: 0x5e0a0e, emissiveIntensity: 0.85,
     transparent: true, opacity: 0, depthWrite: true
   });
   const berryMat = new THREE.MeshStandardMaterial({
-    color: 0xe0392e, roughness: 0.3, metalness: 0.08,
-    emissive: 0x320604, emissiveIntensity: 0.45,
-    transparent: true, opacity: 0, depthWrite: true
+    color: 0xf23a22, roughness: 0.16, metalness: 0.04,
+    emissive: 0x9c1a08, emissiveIntensity: 1.05,
+    transparent: true, opacity: 0, depthWrite: false, depthTest: false
   });
-  const ribbonMat = new THREE.MeshStandardMaterial({
-    color: 0xef4a52, roughness: 0.28, metalness: 0.10,
-    emissive: 0x4a0b0e, emissiveIntensity: 1.05,
-    transparent: true, opacity: 0, depthWrite: true
-  });
-  wreathParts.push(metalMat, berryMat, ribbonMat);
+  wreathParts.push(goldMat, giftMat, berryMat);
 
-  const ringPos = (deg, radOff = 0, z = 0) => {
-    const a = deg * Math.PI / 180;
-    return new THREE.Vector3(Math.cos(a) * (WREATH_R + radOff), Math.sin(a) * (WREATH_R + radOff), z);
+  const _dN = new THREE.Vector3();
+  const _dX = new THREE.Vector3();
+  const _dY = new THREE.Vector3();
+  const _dM = new THREE.Matrix4();
+  const placeOnTube = (obj, deg, b, lift, spin = 0, tiltX = 0) => {
+    const a = (deg * Math.PI) / 180;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const cb = Math.cos(b), sb = Math.sin(b);
+    _dN.set(ca * cb, sa * cb, sb);
+    const ringR = WREATH_R + TUBE_R * cb;
+    obj.position.set(
+      ca * ringR + _dN.x * lift,
+      sa * ringR + _dN.y * lift,
+      TUBE_R * sb + _dN.z * lift
+    );
+    _dY.set(0, 1, 0);
+    if (Math.abs(_dN.y) > 0.95) _dY.set(1, 0, 0);       // 法线朝上下时换个参考轴
+    _dY.addScaledVector(_dN, -_dY.dot(_dN)).normalize();
+    _dX.crossVectors(_dY, _dN).normalize();
+    _dM.makeBasis(_dX, _dY, _dN);
+    obj.quaternion.setFromRotationMatrix(_dM);
+    if (spin) obj.rotateZ(spin);
+    if (tiltX) obj.rotateX(tiltX);
   };
 
-  // 红果：一串串红色小球（每串 3~4 颗），推到环的外表面，才不会被松针埋掉
-  {
-    const berryGeo = new THREE.SphereGeometry(0.17, 12, 9);
-    const clusters = 15, per = 5, total = clusters * per;
-    const berries = new THREE.InstancedMesh(berryGeo, berryMat, total);
-    let k = 0;
-    for (let c = 0; c < clusters; c++) {
-      const deg = (c / clusters) * 360 + (rnd() - 0.5) * 9;
-      const z = 1.94 + (rnd() - 0.5) * 0.16;   // 必须浮在枝叶壳外面，否则整串被埋掉
-      for (let j = 0; j < per; j++) {
-        const p = ringPos(deg + (j - 1.5) * 2.2, 0.80 + (rnd() - 0.5) * 0.34, z + (rnd() - 0.5) * 0.34);
-        dummy.position.copy(p);
-        dummy.quaternion.identity();
-        dummy.scale.setScalar(0.86 + rnd() * 0.42);
+  // 礼物盒：红盒 + 十字金缎带 + 盒顶小结（参考图里最显眼的装饰）
+  const mkGift = (w, h, d) => {
+    const g = new THREE.Group();
+    const rw = Math.min(w, h) * 0.145;
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), giftMat));
+    // 竖向缎带绕盒一圈、横向再绕一圈，正反面都看得到十字
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(rw, h * 1.015, d * 1.015), goldMat));
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(w * 1.015, rw, d * 1.015), goldMat));
+    // 盒顶小结：两个倾斜的小圆环 + 一颗结心，缩到屏幕上才像一个「结」
+    const loopGeo = new THREE.TorusGeometry(rw * 0.62, rw * 0.20, 6, 12);
+    for (const sx of [-1, 1]) {
+      const lp = new THREE.Mesh(loopGeo, goldMat);
+      lp.position.set(sx * rw * 0.62, h * 0.5 + rw * 0.30, 0);
+      lp.rotation.set(Math.PI / 2, 0, sx * 0.55);
+      g.add(lp);
+    }
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(rw * 0.42, 8, 6), goldMat);
+    knot.position.set(0, h * 0.5 + rw * 0.26, 0);
+    g.add(knot);
+    return g;
+  };
+
+  // 金铃：车削出铃身（顶部收口、铃口外张并内折），加挂环和铃舌
+  const bellProfile = [
+    new THREE.Vector2(0.000, 0.300),
+    new THREE.Vector2(0.058, 0.296),
+    new THREE.Vector2(0.088, 0.280),
+    new THREE.Vector2(0.101, 0.252),
+    new THREE.Vector2(0.106, 0.215),
+    new THREE.Vector2(0.108, 0.170),
+    new THREE.Vector2(0.112, 0.120),
+    new THREE.Vector2(0.124, 0.060),
+    new THREE.Vector2(0.148, 0.000),
+    new THREE.Vector2(0.182, -0.070),
+    new THREE.Vector2(0.222, -0.150),
+    new THREE.Vector2(0.258, -0.222),
+    new THREE.Vector2(0.272, -0.248)
+  ];
+  const bellGeo = new THREE.LatheGeometry(bellProfile, 30);
+  const bellLipGeo = new THREE.TorusGeometry(0.274, 0.022, 8, 26);
+  const bellMouthGeo = new THREE.CircleGeometry(0.258, 24);
+  const bellLoopGeo = new THREE.TorusGeometry(0.056, 0.018, 8, 14);
+  const bellCrownGeo = new THREE.TorusGeometry(0.104, 0.016, 8, 20);
+  const clapperGeo = new THREE.SphereGeometry(0.050, 10, 8);
+  // 铃身单独一份开了平面着色的金材质：小物件的圆弧太平，靠棱面才有体积
+  const bellGoldMat = goldMat.clone();
+  bellGoldMat.flatShading = true;
+  bellGoldMat.roughness = 0.22;
+  bellGoldMat.metalness = 0.44;
+  bellGoldMat.envMapIntensity = 1.7;
+  bellGoldMat.emissive = new THREE.Color(0x8a5f14);
+  bellGoldMat.emissiveIntensity = 0.85;
+  wreathParts.push(bellGoldMat);
+  const bellInnerMat = new THREE.MeshStandardMaterial({
+    color: 0x6d4a10, roughness: 0.55, metalness: 0.30,
+    emissive: 0x241604, emissiveIntensity: 0.5,
+    transparent: true, opacity: 0, depthWrite: true, side: THREE.DoubleSide
+  });
+  wreathParts.push(bellInnerMat);
+  const mkBell = () => {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(bellGeo, bellGoldMat));
+    // 口沿卷边：没有它，铃口就是一张薄纸的截边
+    const lip = new THREE.Mesh(bellLipGeo, goldMat);
+    lip.rotation.x = Math.PI / 2;
+    lip.position.y = -0.246;
+    // 铃口内壁：一块压暗的圆片，铃身才有「里面是空的」
+    const mouth = new THREE.Mesh(bellMouthGeo, bellInnerMat);
+    mouth.rotation.x = Math.PI / 2;
+    mouth.position.y = -0.238;
+    // 颈部的一道箍 + 顶部挂环
+    const crown = new THREE.Mesh(bellCrownGeo, goldMat);
+    crown.rotation.x = Math.PI / 2;
+    crown.position.y = 0.206;
+    const lp = new THREE.Mesh(bellLoopGeo, goldMat);
+    lp.position.y = 0.318;
+    const cl = new THREE.Mesh(clapperGeo, goldMat);
+    cl.position.y = -0.262;
+    g.add(lip, mouth, crown, lp, cl);
+    return g;
+  };
+
+  // 浆果：用小球的 InstancedMesh，三颗一簇、带随机偏移
+  const berryGeo = new THREE.SphereGeometry(0.17, 10, 8);
+  const BER_PER = 3;
+  const berries = new THREE.InstancedMesh(berryGeo, berryMat, 18 * BER_PER);
+  berries.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+
+  // 挂一圈：位置取「照片球之间的空档」（照片球每 330/17 度一个），
+  // 前后交替，所以既不会跟照片叠在一起，也不会只有一面有装饰。
+  const SLOT = 330 / 17;
+  const BIG_KIND = [0, 1, 0, 0, 1, 0, 0, 1, 0];   // 0 礼物盒，1 金铃（9 个）
+  let berCount = 0;
+  for (let i = 0; i < 18; i++) {
+    const deg = 90 - (15 + (i + 0.5) * SLOT);
+    const side = i % 2 === 0 ? 1 : -1;
+    const b = side * Math.PI / 2 + (rnd() - 0.5) * 0.30;
+    if (i % 2 === 0) {
+      const kind = BIG_KIND[i / 2];
+      if (kind === 0) {
+        const sc = 0.96 + rnd() * 0.24;
+        const gift = mkGift(1.06 * sc, 0.88 * sc, 0.66 * sc);
+        placeOnTube(gift, deg, b, 1.05 * sc, (rnd() - 0.5) * 0.42, (rnd() - 0.5) * 0.18);
+        wreathGroup.add(gift);
+      } else {
+        const sc = 1.16 + rnd() * 0.22;
+        const bell = mkBell();
+        bell.scale.setScalar(sc);
+        placeOnTube(bell, deg, b, 1.20 * sc, (rnd() - 0.5) * 0.5, 0.26 + rnd() * 0.12);
+        wreathGroup.add(bell);
+      }
+    } else {
+      for (let j = 0; j < BER_PER; j++) {
+        placeOnTube(dummy, deg + (rnd() - 0.5) * 1.3, b + (rnd() - 0.5) * 0.10,
+          0.86 + rnd() * 0.16, (rnd() - 0.5) * 0.8, 0);
+        dummy.scale.setScalar(0.95 + rnd() * 0.45);
         dummy.updateMatrix();
-        berries.setMatrixAt(k++, dummy.matrix);
+        berries.setMatrixAt(berCount++, dummy.matrix);
       }
     }
-    berries.instanceMatrix.needsUpdate = true;
-    berries.frustumCulled = false;
-    berries.renderOrder = 8;
-    wreathGroup.add(berries);
   }
-
-  // 金铃：球体 + 底部小开口锥，挂环内侧
-  {
-    const bellGeo = new THREE.SphereGeometry(0.3, 14, 10);
-    const slotGeo = new THREE.ConeGeometry(0.15, 0.2, 10);
-    const bells = new THREE.InstancedMesh(bellGeo, metalMat, 12);
-    const slots = new THREE.InstancedMesh(slotGeo, metalMat, 12);
-    for (let i = 0; i < 12; i++) {
-      const deg = (i / 12) * 360 + (rnd() - 0.5) * 12;
-      const p = ringPos(deg, 0.86, 1.86 + (rnd() - 0.5) * 0.30);
-      dummy.position.copy(p);
-      dummy.quaternion.identity();
-      dummy.scale.set(1, 1.05, 1);
-      dummy.updateMatrix();
-      bells.setMatrixAt(i, dummy.matrix);
-      dummy.position.y -= 0.26;
-      dummy.rotation.set(Math.PI, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      slots.setMatrixAt(i, dummy.matrix);
-      dummy.rotation.set(0, 0, 0);
-    }
-    bells.instanceMatrix.needsUpdate = true;
-    slots.instanceMatrix.needsUpdate = true;
-    wreathGroup.add(bells, slots);
-  }
-
-  // （原来还挂了一圈小礼物盒，但盒子太素、又被枝叶切成碎片，
-  //   在画面里就是几块脏黄的纸片，删掉更干净。）
+  berries.count = berCount;
+  berries.instanceMatrix.needsUpdate = true;
+  berries.frustumCulled = false;
+  berries.renderOrder = 8;
+  wreathGroup.add(berries);
 
   // 顶部大蝴蝶结：一张画好的缎带贴图（正面看最像，几何体做不出褶皱）
   {
@@ -2028,13 +2161,13 @@ function buildWreath3D() {
       const bp = bowGeo.attributes.position;
       for (let i = 0; i < bp.count; i++) {
         const x = bp.getX(i);
-        bp.setZ(i, -0.16 * x * x);
+        bp.setZ(i, -0.07 * x * x);
       }
       bp.needsUpdate = true;
       bowGeo.computeVertexNormals();
     }
     const bow = new THREE.Mesh(bowGeo, bowMat);
-    bow.position.set(0, WREATH_R + 1.28, 1.96);
+    bow.position.set(0, WREATH_R + 0.44, 2.30);
     wreathGroup.add(bow);
   }
 
@@ -2046,14 +2179,17 @@ function buildWreath3D() {
     });
     wreathParts.push(lightMat);
     const bulbGeo = new THREE.SphereGeometry(0.075, 8, 6);
-    const bulbs = new THREE.InstancedMesh(bulbGeo, lightMat, 44);
-    for (let i = 0; i < 44; i++) {
-      const deg = (i / 44) * 360 + (rnd() - 0.5) * 8;
-      dummy.position.copy(ringPos(deg, (rnd() - 0.5) * 0.8, 1.62 + rnd() * 0.40));
-      dummy.quaternion.identity();
-      dummy.scale.setScalar(0.7 + rnd() * 0.9);
-      dummy.updateMatrix();
-      bulbs.setMatrixAt(i, dummy.matrix);
+    const BL = 40;
+    const bulbs = new THREE.InstancedMesh(bulbGeo, lightMat, BL);
+    const bulbObj = new THREE.Object3D();
+    for (let i = 0; i < BL; i++) {
+      const deg = 90 - (15 + (i + 0.5) * 330 / BL) + (rnd() - 0.5) * 6;
+      const side = i % 2 === 0 ? 1 : -1;
+      const b = side * Math.PI / 2 + (rnd() - 0.5) * 0.46;
+      placeOnTube(bulbObj, deg, b, 0.34 + rnd() * 0.12, 0, 0);
+      bulbObj.scale.setScalar(0.7 + rnd() * 0.9);
+      bulbObj.updateMatrix();
+      bulbs.setMatrixAt(i, bulbObj.matrix);
     }
     bulbs.instanceMatrix.needsUpdate = true;
     wreathGroup.add(bulbs);
@@ -3643,6 +3779,7 @@ function animate() {
 
   // 花环：粒子先飞成一圈，3D 几何花环随后接管
   const wreathWant = (isWreath && state.morph > 0.62) ? 1 : 0;
+  if (INSTANT && wreathWant) state.wreathK = 1;      // 截图时不要停在淡入中途
   state.wreathK = (state.wreathK || 0) + (wreathWant - (state.wreathK || 0)) * Math.min(1, dt * 3.0);
   if (state.wreathK > 0.02 && !wreathBuilt) ensureWreathTexture();
   wreathGroup.visible = state.wreathK > 0.015;
