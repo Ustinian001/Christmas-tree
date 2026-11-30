@@ -26818,7 +26818,7 @@ void main(){
   wreathKey.position.set(-9, 12, 15);
   var wreathFill = new DirectionalLight(9416916, 0.45);
   wreathFill.position.set(8, -5, -10);
-  var wreathBack = new DirectionalLight(13622470, 1.85);
+  var wreathBack = new DirectionalLight(13622470, 2.9);
   wreathBack.position.set(-4, 8, -16);
   wreathGroup.add(wreathAmb, wreathKey, wreathFill, wreathBack);
   var wreathBuilt = false;
@@ -27235,7 +27235,7 @@ void main(){
         const w1 = Math.sin(a2 * 2.7 + 0.8) * 0.5 + 0.5;
         const w2 = Math.sin(a2 * 6.3 + 2.4) * 0.5 + 0.5;
         const wave = w1 * 0.65 + w2 * 0.35;
-        const frontF = 0.58 + 0.42 * (0.5 + 0.5 * sb);
+        const frontF = 0.78 + 0.22 * (0.5 + 0.5 * sb);
         const shade = (gp.dA + (gp.dB - gp.dA) * (0.18 + 0.82 * wave) + (rnd() - 0.5) * 0.12) * frontF;
         ccol.setRGB(
           shade * (0.96 + rnd() * 0.1),
@@ -27280,10 +27280,12 @@ void main(){
       metalness: 0.04,
       emissive: 10230280,
       emissiveIntensity: 1.05,
+      // 之前 depthTest 关掉是为了不被松枝吃掉，结果背面的果子会穿透环体
+      // 透到正面来，两边看起来才不一样。前后各挂一簇之后就不需要这个作弊了。
       transparent: true,
       opacity: 0,
-      depthWrite: false,
-      depthTest: false
+      depthWrite: true,
+      depthTest: true
     });
     wreathParts.push(goldMat, giftMat, berryMat);
     const _dN = new Vector3();
@@ -27397,35 +27399,36 @@ void main(){
     let berCount = 0;
     for (let i2 = 0; i2 < 18; i2++) {
       const deg = 90 - (15 + (i2 + 0.5) * SLOT);
-      const side = i2 % 2 === 0 ? 1 : -1;
-      const b2 = side * Math.PI / 2 + (rnd() - 0.5) * 0.3;
-      if (i2 % 2 === 0) {
-        const kind = BIG_KIND[i2 / 2];
+      const kind = i2 % 2 === 0 ? BIG_KIND[i2 / 2] : -1;
+      const sc2 = kind === 0 ? 0.96 + rnd() * 0.24 : kind === 1 ? 1.16 + rnd() * 0.22 : 1;
+      const spin = (rnd() - 0.5) * (kind === 1 ? 0.5 : 0.42);
+      const tilt = kind === 0 ? (rnd() - 0.5) * 0.18 : 0.26 + rnd() * 0.12;
+      const bJit = (rnd() - 0.5) * 0.24;
+      for (const side of [1, -1]) {
+        const b2 = side * Math.PI / 2 + bJit;
         if (kind === 0) {
-          const sc2 = 0.96 + rnd() * 0.24;
           const gift = mkGift(1.06 * sc2, 0.88 * sc2, 0.66 * sc2);
-          placeOnTube(gift, deg, b2, 1.05 * sc2, (rnd() - 0.5) * 0.42, (rnd() - 0.5) * 0.18);
+          placeOnTube(gift, deg, b2, 0.84 * sc2, spin, tilt);
           wreathGroup.add(gift);
-        } else {
-          const sc2 = 1.16 + rnd() * 0.22;
+        } else if (kind === 1) {
           const bell = mkBell();
           bell.scale.setScalar(sc2);
-          placeOnTube(bell, deg, b2, 1.2 * sc2, (rnd() - 0.5) * 0.5, 0.26 + rnd() * 0.12);
+          placeOnTube(bell, deg, b2, 0.98 * sc2, spin, tilt);
           wreathGroup.add(bell);
-        }
-      } else {
-        for (let j2 = 0; j2 < BER_PER; j2++) {
-          placeOnTube(
-            dummy,
-            deg + (rnd() - 0.5) * 1.3,
-            b2 + (rnd() - 0.5) * 0.1,
-            0.86 + rnd() * 0.16,
-            (rnd() - 0.5) * 0.8,
-            0
-          );
-          dummy.scale.setScalar(0.95 + rnd() * 0.45);
-          dummy.updateMatrix();
-          berries.setMatrixAt(berCount++, dummy.matrix);
+        } else {
+          for (let j2 = 0; j2 < BER_PER; j2++) {
+            placeOnTube(
+              dummy,
+              deg + (rnd() - 0.5) * 1.3,
+              b2 + (rnd() - 0.5) * 0.1,
+              0.8 + rnd() * 0.16,
+              (rnd() - 0.5) * 0.8,
+              0
+            );
+            dummy.scale.setScalar(0.95 + rnd() * 0.45);
+            dummy.updateMatrix();
+            berries.setMatrixAt(berCount++, dummy.matrix);
+          }
         }
       }
     }
@@ -27460,9 +27463,12 @@ void main(){
         bp.needsUpdate = true;
         bowGeo.computeVertexNormals();
       }
-      const bow = new Mesh(bowGeo, bowMat);
-      bow.position.set(0, WREATH_R + 0.44, 2.3);
-      wreathGroup.add(bow);
+      for (const zs2 of [1, -1]) {
+        const bow = new Mesh(bowGeo, bowMat);
+        bow.position.set(0, WREATH_R + 0.44, 2.3 * zs2);
+        if (zs2 < 0) bow.rotation.y = Math.PI;
+        wreathGroup.add(bow);
+      }
     }
     {
       const lightMat2 = new MeshBasicMaterial({
@@ -28985,7 +28991,7 @@ void main(){
     if (wreathGroup.visible) {
       const top = Math.min(1, state.wreathK * 1.08);
       const bob = Math.sin(elapsed * 0.42) * 0.055;
-      const sc2 = 1.16 + 0.03 * Math.min(1, state.wreathK);
+      const sc2 = 1.1 + 0.02 * Math.min(1, state.wreathK);
       wreathGroup.position.y = WREATH_Y + bob;
       wreathGroup.scale.set(sc2, sc2, sc2);
       for (let i2 = 0; i2 < wreathParts.length; i2++) {
@@ -29010,6 +29016,12 @@ void main(){
         tmpVec.y += Math.sin(elapsed * 0.5 + u2.slot.phase) * 0.16;
       } else {
         tmpVec.copy(u2.slot[photoMode]);
+        if (photoMode === "wreath") {
+          const wk = 0.93;
+          tmpVec.x *= wk;
+          tmpVec.y = WREATH_Y + (tmpVec.y - WREATH_Y) * wk;
+          tmpVec.z *= wk;
+        }
         if (photoMode === "tree") {
           tmpVec.y += Math.sin(elapsed * 0.9 + u2.slot.phase) * 0.14;
         } else {
@@ -29019,7 +29031,7 @@ void main(){
       }
       if (INSTANT) sp.position.copy(tmpVec);
       else sp.position.lerp(tmpVec, 0.055);
-      const target = photoMode === "tree" ? u2.base : heartMode ? u2.base * 0.92 : photoMode === "wreath" ? u2.slot.scaleW : u2.base * 1.35;
+      const target = photoMode === "tree" ? u2.base : heartMode ? u2.base * 0.92 : photoMode === "wreath" ? u2.slot.scaleW * 0.93 : u2.base * 1.35;
       const cur = sp.scale.x;
       sp.scale.setScalar(cur + (target - cur) * 0.06);
     });

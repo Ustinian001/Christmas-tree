@@ -1112,7 +1112,8 @@ wreathKey.position.set(-9, 12, 15);
 const wreathFill = new THREE.DirectionalLight(0x8fb0d4, 0.45);
 wreathFill.position.set(8, -5, -10);
 // 背面单独一盏：花环绕到背后时也要是一圈松枝，而不是一块发黑的饼
-const wreathBack = new THREE.DirectionalLight(0xcfdcC6, 1.85);
+// 强度提到 2.9 —— 装饰已经两面各一套了，背面再暗就会显得「前面是白天、后面是深夜」
+const wreathBack = new THREE.DirectionalLight(0xcfdcC6, 2.90);
 wreathBack.position.set(-4, 8, -16);
 wreathGroup.add(wreathAmb, wreathKey, wreathFill, wreathBack);
 
@@ -1944,7 +1945,9 @@ function buildWreath3D() {
       const w1 = Math.sin(a * 2.7 + 0.8) * 0.5 + 0.5;
       const w2 = Math.sin(a * 6.3 + 2.4) * 0.5 + 0.5;
       const wave = w1 * 0.65 + w2 * 0.35;
-      const frontF = 0.58 + 0.42 * (0.5 + 0.5 * sb);   // 正前 1.0 → 边缘 0.79 → 背面 0.58
+      // 正前 1.0 → 边缘 0.89 → 背面 0.78：背面别再压成一块黑饼，
+      // 两面亮度接近，装饰看起来才是同一套东西
+      const frontF = 0.78 + 0.22 * (0.5 + 0.5 * sb);
       const shade = (gp.dA + (gp.dB - gp.dA) * (0.18 + 0.82 * wave) + (rnd() - 0.5) * 0.12) * frontF;
       ccol.setRGB(
         shade * (0.96 + rnd() * 0.10),
@@ -1982,7 +1985,9 @@ function buildWreath3D() {
   const berryMat = new THREE.MeshStandardMaterial({
     color: 0xf23a22, roughness: 0.16, metalness: 0.04,
     emissive: 0x9c1a08, emissiveIntensity: 1.05,
-    transparent: true, opacity: 0, depthWrite: false, depthTest: false
+    // 之前 depthTest 关掉是为了不被松枝吃掉，结果背面的果子会穿透环体
+    // 透到正面来，两边看起来才不一样。前后各挂一簇之后就不需要这个作弊了。
+    transparent: true, opacity: 0, depthWrite: true, depthTest: true
   });
   wreathParts.push(goldMat, giftMat, berryMat);
 
@@ -2099,36 +2104,41 @@ function buildWreath3D() {
   const berries = new THREE.InstancedMesh(berryGeo, berryMat, 18 * BER_PER);
   berries.instanceMatrix.setUsage(THREE.StaticDrawUsage);
 
-  // 挂一圈：位置取「照片球之间的空档」（照片球每 330/17 度一个），
-  // 前后交替，所以既不会跟照片叠在一起，也不会只有一面有装饰。
+  // 挂一圈：位置取「照片球之间的空档」（照片球每 330/17 度一个）。
+  // 关键：每个槽位都正反各挂一套，且两面共用同一组随机参数 ——
+  // 上一版装饰只建在 side=+1、浆果只建在 side=-1，转过去看见的是「透过松枝
+  // 漏出来的另一半」，所以背面全是碎片。现在从哪一面看都是同样满的一圈。
   const SLOT = 330 / 17;
   const BIG_KIND = [0, 1, 0, 0, 1, 0, 0, 1, 0];   // 0 礼物盒，1 金铃（9 个）
   let berCount = 0;
   for (let i = 0; i < 18; i++) {
     const deg = 90 - (15 + (i + 0.5) * SLOT);
-    const side = i % 2 === 0 ? 1 : -1;
-    const b = side * Math.PI / 2 + (rnd() - 0.5) * 0.30;
-    if (i % 2 === 0) {
-      const kind = BIG_KIND[i / 2];
+    const kind = i % 2 === 0 ? BIG_KIND[i / 2] : -1;      // -1 = 这一档挂浆果
+    // 先摇参数，正反两面共用：两面才长得一模一样
+    const sc = kind === 0 ? 0.96 + rnd() * 0.24 : kind === 1 ? 1.16 + rnd() * 0.22 : 1;
+    const spin = (rnd() - 0.5) * (kind === 1 ? 0.5 : 0.42);
+    const tilt = kind === 0 ? (rnd() - 0.5) * 0.18 : 0.26 + rnd() * 0.12;
+    const bJit = (rnd() - 0.5) * 0.24;
+    for (const side of [1, -1]) {
+      const b = (side * Math.PI) / 2 + bJit;
       if (kind === 0) {
-        const sc = 0.96 + rnd() * 0.24;
         const gift = mkGift(1.06 * sc, 0.88 * sc, 0.66 * sc);
-        placeOnTube(gift, deg, b, 1.05 * sc, (rnd() - 0.5) * 0.42, (rnd() - 0.5) * 0.18);
+        // lift 收到 0.84：盒子后半截埋进松针里，侧看才不会像两排悬空的礼盒
+        placeOnTube(gift, deg, b, 0.84 * sc, spin, tilt);
         wreathGroup.add(gift);
-      } else {
-        const sc = 1.16 + rnd() * 0.22;
+      } else if (kind === 1) {
         const bell = mkBell();
         bell.scale.setScalar(sc);
-        placeOnTube(bell, deg, b, 1.20 * sc, (rnd() - 0.5) * 0.5, 0.26 + rnd() * 0.12);
+        placeOnTube(bell, deg, b, 0.98 * sc, spin, tilt);
         wreathGroup.add(bell);
-      }
-    } else {
-      for (let j = 0; j < BER_PER; j++) {
-        placeOnTube(dummy, deg + (rnd() - 0.5) * 1.3, b + (rnd() - 0.5) * 0.10,
-          0.86 + rnd() * 0.16, (rnd() - 0.5) * 0.8, 0);
-        dummy.scale.setScalar(0.95 + rnd() * 0.45);
-        dummy.updateMatrix();
-        berries.setMatrixAt(berCount++, dummy.matrix);
+      } else {
+        for (let j = 0; j < BER_PER; j++) {
+          placeOnTube(dummy, deg + (rnd() - 0.5) * 1.3, b + (rnd() - 0.5) * 0.10,
+            0.80 + rnd() * 0.16, (rnd() - 0.5) * 0.8, 0);
+          dummy.scale.setScalar(0.95 + rnd() * 0.45);
+          dummy.updateMatrix();
+          berries.setMatrixAt(berCount++, dummy.matrix);
+        }
       }
     }
   }
@@ -2166,9 +2176,13 @@ function buildWreath3D() {
       bp.needsUpdate = true;
       bowGeo.computeVertexNormals();
     }
-    const bow = new THREE.Mesh(bowGeo, bowMat);
-    bow.position.set(0, WREATH_R + 0.44, 2.30);
-    wreathGroup.add(bow);
+    // 顶上前后各一个：转过去背面也要有个像样的结，不能只剩一圈松枝
+    for (const zs of [1, -1]) {
+      const bow = new THREE.Mesh(bowGeo, bowMat);
+      bow.position.set(0, WREATH_R + 0.44, 2.30 * zs);
+      if (zs < 0) bow.rotation.y = Math.PI;   // 贴图朝外，弯度也跟着翻过去
+      wreathGroup.add(bow);
+    }
   }
 
   // 暖灯：贴环的点光球，会吃到 bloom
@@ -3788,8 +3802,8 @@ function animate() {
   if (wreathGroup.visible) {
     const top = Math.min(1, state.wreathK * 1.08);
     const bob = Math.sin(elapsed * 0.42) * 0.055;
-    // 整体放大一点：屏幕上针叶才够大、看得清结构（参考图花环占画幅六成以上）
-    const sc = 1.16 + 0.03 * Math.min(1, state.wreathK);
+    // 整体尺寸：之前 1.19 在宽屏上顶到画幅边缘，收一档更透气得体
+    const sc = 1.10 + 0.02 * Math.min(1, state.wreathK);
     wreathGroup.position.y = WREATH_Y + bob;  // 子物体以环心为原点，group 抬到 WREATH_Y
     wreathGroup.scale.set(sc, sc, sc);
     // 所有材质统一淡入；暖灯单独给更高亮度（吃 bloom）
@@ -3821,6 +3835,13 @@ function animate() {
       tmpVec.y += Math.sin(elapsed * 0.5 + u.slot.phase) * 0.16;
     } else {
       tmpVec.copy(u.slot[photoMode]);
+      if (photoMode === 'wreath') {
+        // 花环整体收了一档，球的位置和球径一起收，否则会相对环带往外漂
+        const wk = 0.93;
+        tmpVec.x *= wk;
+        tmpVec.y = WREATH_Y + (tmpVec.y - WREATH_Y) * wk;
+        tmpVec.z *= wk;
+      }
       if (photoMode === 'tree') {
         tmpVec.y += Math.sin(elapsed * 0.9 + u.slot.phase) * 0.14;
       } else {
@@ -3832,7 +3853,7 @@ function animate() {
     else sp.position.lerp(tmpVec, 0.055);
     const target = photoMode === 'tree' ? u.base
       : heartMode ? u.base * 0.92
-      : photoMode === 'wreath' ? u.slot.scaleW
+      : photoMode === 'wreath' ? u.slot.scaleW * 0.93
       : u.base * 1.35;
     const cur = sp.scale.x;
     sp.scale.setScalar(cur + (target - cur) * 0.06);
