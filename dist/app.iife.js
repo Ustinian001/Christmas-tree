@@ -18816,6 +18816,139 @@
       return this;
     }
   };
+  var MeshPhysicalMaterial = class extends MeshStandardMaterial {
+    constructor(parameters) {
+      super();
+      this.isMeshPhysicalMaterial = true;
+      this.defines = {
+        "STANDARD": "",
+        "PHYSICAL": ""
+      };
+      this.type = "MeshPhysicalMaterial";
+      this.anisotropyRotation = 0;
+      this.anisotropyMap = null;
+      this.clearcoatMap = null;
+      this.clearcoatRoughness = 0;
+      this.clearcoatRoughnessMap = null;
+      this.clearcoatNormalScale = new Vector2(1, 1);
+      this.clearcoatNormalMap = null;
+      this.ior = 1.5;
+      Object.defineProperty(this, "reflectivity", {
+        get: function() {
+          return clamp(2.5 * (this.ior - 1) / (this.ior + 1), 0, 1);
+        },
+        set: function(reflectivity) {
+          this.ior = (1 + 0.4 * reflectivity) / (1 - 0.4 * reflectivity);
+        }
+      });
+      this.iridescenceMap = null;
+      this.iridescenceIOR = 1.3;
+      this.iridescenceThicknessRange = [100, 400];
+      this.iridescenceThicknessMap = null;
+      this.sheenColor = new Color(0);
+      this.sheenColorMap = null;
+      this.sheenRoughness = 1;
+      this.sheenRoughnessMap = null;
+      this.transmissionMap = null;
+      this.thickness = 0;
+      this.thicknessMap = null;
+      this.attenuationDistance = Infinity;
+      this.attenuationColor = new Color(1, 1, 1);
+      this.specularIntensity = 1;
+      this.specularIntensityMap = null;
+      this.specularColor = new Color(1, 1, 1);
+      this.specularColorMap = null;
+      this._anisotropy = 0;
+      this._clearcoat = 0;
+      this._iridescence = 0;
+      this._sheen = 0;
+      this._transmission = 0;
+      this.setValues(parameters);
+    }
+    get anisotropy() {
+      return this._anisotropy;
+    }
+    set anisotropy(value) {
+      if (this._anisotropy > 0 !== value > 0) {
+        this.version++;
+      }
+      this._anisotropy = value;
+    }
+    get clearcoat() {
+      return this._clearcoat;
+    }
+    set clearcoat(value) {
+      if (this._clearcoat > 0 !== value > 0) {
+        this.version++;
+      }
+      this._clearcoat = value;
+    }
+    get iridescence() {
+      return this._iridescence;
+    }
+    set iridescence(value) {
+      if (this._iridescence > 0 !== value > 0) {
+        this.version++;
+      }
+      this._iridescence = value;
+    }
+    get sheen() {
+      return this._sheen;
+    }
+    set sheen(value) {
+      if (this._sheen > 0 !== value > 0) {
+        this.version++;
+      }
+      this._sheen = value;
+    }
+    get transmission() {
+      return this._transmission;
+    }
+    set transmission(value) {
+      if (this._transmission > 0 !== value > 0) {
+        this.version++;
+      }
+      this._transmission = value;
+    }
+    copy(source) {
+      super.copy(source);
+      this.defines = {
+        "STANDARD": "",
+        "PHYSICAL": ""
+      };
+      this.anisotropy = source.anisotropy;
+      this.anisotropyRotation = source.anisotropyRotation;
+      this.anisotropyMap = source.anisotropyMap;
+      this.clearcoat = source.clearcoat;
+      this.clearcoatMap = source.clearcoatMap;
+      this.clearcoatRoughness = source.clearcoatRoughness;
+      this.clearcoatRoughnessMap = source.clearcoatRoughnessMap;
+      this.clearcoatNormalMap = source.clearcoatNormalMap;
+      this.clearcoatNormalScale.copy(source.clearcoatNormalScale);
+      this.ior = source.ior;
+      this.iridescence = source.iridescence;
+      this.iridescenceMap = source.iridescenceMap;
+      this.iridescenceIOR = source.iridescenceIOR;
+      this.iridescenceThicknessRange = [...source.iridescenceThicknessRange];
+      this.iridescenceThicknessMap = source.iridescenceThicknessMap;
+      this.sheen = source.sheen;
+      this.sheenColor.copy(source.sheenColor);
+      this.sheenColorMap = source.sheenColorMap;
+      this.sheenRoughness = source.sheenRoughness;
+      this.sheenRoughnessMap = source.sheenRoughnessMap;
+      this.transmission = source.transmission;
+      this.transmissionMap = source.transmissionMap;
+      this.thickness = source.thickness;
+      this.thicknessMap = source.thicknessMap;
+      this.attenuationDistance = source.attenuationDistance;
+      this.attenuationColor.copy(source.attenuationColor);
+      this.specularIntensity = source.specularIntensity;
+      this.specularIntensityMap = source.specularIntensityMap;
+      this.specularColor.copy(source.specularColor);
+      this.specularColorMap = source.specularColorMap;
+      return this;
+    }
+  };
   function convertArray(array, type, forceClone) {
     if (!array || // let 'undefined' and 'null' pass
     !forceClone && array.constructor === type) return array;
@@ -26300,7 +26433,9 @@ void main(){
   wreathKey.position.set(-9, 12, 15);
   var wreathFill = new DirectionalLight(9416916, 0.45);
   wreathFill.position.set(8, -5, -10);
-  wreathGroup.add(wreathAmb, wreathKey, wreathFill);
+  var wreathBack = new DirectionalLight(13622470, 1.85);
+  wreathBack.position.set(-4, 8, -16);
+  wreathGroup.add(wreathAmb, wreathKey, wreathFill, wreathBack);
   var wreathBuilt = false;
   var wreathParts = [];
   function makeNormalMapFromCanvas(srcCanvas) {
@@ -26624,14 +26759,15 @@ void main(){
     core.renderOrder = 5;
     wreathGroup.add(core);
     wreathParts.push(coreMat);
-    const boughMat = new MeshStandardMaterial({
+    const boughMat = new MeshPhysicalMaterial({
       map: boughTex,
       normalMap: boughTex.userData.normal,
       normalScale: new Vector2(0.8, 0.8),
       alphaTest: 0.24,
       side: DoubleSide,
-      roughness: 0.86,
+      roughness: 0.97,
       metalness: 0,
+      specularIntensity: 0.06,
       emissive: 793098,
       emissiveIntensity: 0.5,
       transparent: true,
@@ -26642,7 +26778,7 @@ void main(){
     boughGeo.translate(0, 0.5, 0);
     const BOUGH_GROUPS = [
       { n: 700, b0: Math.PI / 2 - 1.02, b1: Math.PI / 2 + 1.02, sA: 1.4, sB: 2, dA: 0.66, dB: 1, sweep: 0.92 },
-      { n: 320, b0: Math.PI * 1.5 - 0.88, b1: Math.PI * 1.5 + 0.88, sA: 1.35, sB: 1.95, dA: 0.34, dB: 0.62, sweep: 0.52 },
+      { n: 460, b0: Math.PI * 1.5 - 0.95, b1: Math.PI * 1.5 + 0.95, sA: 1.3, sB: 1.9, dA: 0.52, dB: 0.88, sweep: 0.9 },
       { n: 540, b0: -0.62, b1: 0.62, sA: 1.1, sB: 1.62, dA: 0.7, dB: 1.04, sweep: 0.95 },
       { n: 400, b0: Math.PI - 0.62, b1: Math.PI + 0.62, sA: 1.05, sB: 1.55, dA: 0.46, dB: 0.76, sweep: 0.95 },
       { n: 270, b0: 0, b1: TAU, sA: 1.2, sB: 1.8, dA: 0.48, dB: 0.84, sweep: 0.85 }
@@ -26685,7 +26821,7 @@ void main(){
         const w1 = Math.sin(a2 * 2.7 + 0.8) * 0.5 + 0.5;
         const w2 = Math.sin(a2 * 6.3 + 2.4) * 0.5 + 0.5;
         const wave = w1 * 0.65 + w2 * 0.35;
-        const frontF = 0.55 + 0.45 * (0.5 + 0.5 * sb);
+        const frontF = 0.58 + 0.42 * (0.5 + 0.5 * sb);
         const shade = (gp.dA + (gp.dB - gp.dA) * (0.18 + 0.82 * wave) + (rnd() - 0.5) * 0.12) * frontF;
         ccol.setRGB(
           shade * (0.96 + rnd() * 0.1),
@@ -26739,7 +26875,7 @@ void main(){
     };
     {
       const berryGeo = new SphereGeometry(0.17, 12, 9);
-      const clusters = 17, per = 4, total = clusters * per;
+      const clusters = 15, per = 5, total = clusters * per;
       const berries = new InstancedMesh(berryGeo, berryMat, total);
       let k2 = 0;
       for (let c2 = 0; c2 < clusters; c2++) {

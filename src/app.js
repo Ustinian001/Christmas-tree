@@ -1111,7 +1111,10 @@ const wreathKey = new THREE.DirectionalLight(0xfff2dc, 3.9);
 wreathKey.position.set(-9, 12, 15);
 const wreathFill = new THREE.DirectionalLight(0x8fb0d4, 0.45);
 wreathFill.position.set(8, -5, -10);
-wreathGroup.add(wreathAmb, wreathKey, wreathFill);
+// 背面单独一盏：花环绕到背后时也要是一圈松枝，而不是一块发黑的饼
+const wreathBack = new THREE.DirectionalLight(0xcfdcC6, 1.85);
+wreathBack.position.set(-4, 8, -16);
+wreathGroup.add(wreathAmb, wreathKey, wreathFill, wreathBack);
 
 let wreathBuilt = false;
 let wreathParts = [];   // 需要在淡入时统一设透明度的材质
@@ -1825,14 +1828,18 @@ function buildWreath3D() {
   // 这一版用 (环角 a, 管角 b) 两个参数把枝片钉在管子表面，
   // 每片枝的法线 = 管子在该点的外法线。于是正面、侧面、背面看到的都是
   // 一圈毛茸茸的松枝，而不是一片扁平的东西。
-  const boughMat = new THREE.MeshStandardMaterial({
+  // 用 MeshPhysicalMaterial 而不是 Standard：针叶需要几乎不反光。
+  // Standard 的菲涅耳在掠射角会把卡片边缘打成灰白高光 —— 侧面和背面
+  // 那些「灰绿色的扁平拖影」就是它。specularIntensity 压下去才是哑光松针。
+  const boughMat = new THREE.MeshPhysicalMaterial({
     map: boughTex,
     normalMap: boughTex.userData.normal,
     normalScale: new THREE.Vector2(0.8, 0.8),
     alphaTest: 0.24,
     side: THREE.DoubleSide,
-    roughness: 0.86,
+    roughness: 0.97,
     metalness: 0.0,
+    specularIntensity: 0.06,
     emissive: 0x0c1a0a,
     emissiveIntensity: 0.5,
     transparent: true,
@@ -1847,7 +1854,7 @@ function buildWreath3D() {
   // n 是数量，dA/dB 是该层的明暗范围（背面和深处压暗）。
   const BOUGH_GROUPS = [
     { n: 700, b0: Math.PI / 2 - 1.02, b1: Math.PI / 2 + 1.02, sA: 1.40, sB: 2.00, dA: 0.66, dB: 1.00, sweep: 0.92 },
-    { n: 320, b0: Math.PI * 1.5 - 0.88, b1: Math.PI * 1.5 + 0.88, sA: 1.35, sB: 1.95, dA: 0.34, dB: 0.62, sweep: 0.52 },
+    { n: 460, b0: Math.PI * 1.5 - 0.95, b1: Math.PI * 1.5 + 0.95, sA: 1.30, sB: 1.90, dA: 0.52, dB: 0.88, sweep: 0.90 },
     { n: 540, b0: -0.62, b1: 0.62, sA: 1.10, sB: 1.62, dA: 0.70, dB: 1.04, sweep: 0.95 },
     { n: 400, b0: Math.PI - 0.62, b1: Math.PI + 0.62, sA: 1.05, sB: 1.55, dA: 0.46, dB: 0.76, sweep: 0.95 },
     { n: 270, b0: 0, b1: TAU, sA: 1.20, sB: 1.80, dA: 0.48, dB: 0.84, sweep: 0.85 },
@@ -1903,7 +1910,7 @@ function buildWreath3D() {
       const w1 = Math.sin(a * 2.7 + 0.8) * 0.5 + 0.5;
       const w2 = Math.sin(a * 6.3 + 2.4) * 0.5 + 0.5;
       const wave = w1 * 0.65 + w2 * 0.35;
-      const frontF = 0.55 + 0.45 * (0.5 + 0.5 * sb);   // 正前 1.0 → 边缘 0.55 → 背面 0.33
+      const frontF = 0.58 + 0.42 * (0.5 + 0.5 * sb);   // 正前 1.0 → 边缘 0.79 → 背面 0.58
       const shade = (gp.dA + (gp.dB - gp.dA) * (0.18 + 0.82 * wave) + (rnd() - 0.5) * 0.12) * frontF;
       ccol.setRGB(
         shade * (0.96 + rnd() * 0.10),
@@ -1948,7 +1955,7 @@ function buildWreath3D() {
   // 红果：一串串红色小球（每串 3~4 颗），推到环的外表面，才不会被松针埋掉
   {
     const berryGeo = new THREE.SphereGeometry(0.17, 12, 9);
-    const clusters = 17, per = 4, total = clusters * per;
+    const clusters = 15, per = 5, total = clusters * per;
     const berries = new THREE.InstancedMesh(berryGeo, berryMat, total);
     let k = 0;
     for (let c = 0; c < clusters; c++) {
