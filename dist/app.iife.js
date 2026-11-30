@@ -18225,6 +18225,130 @@
     vertexPosition.y += _rotatedPosition.y;
     vertexPosition.applyMatrix4(_viewWorldMatrix);
   }
+  var InstancedBufferAttribute = class extends BufferAttribute {
+    constructor(array, itemSize, normalized, meshPerAttribute = 1) {
+      super(array, itemSize, normalized);
+      this.isInstancedBufferAttribute = true;
+      this.meshPerAttribute = meshPerAttribute;
+    }
+    copy(source) {
+      super.copy(source);
+      this.meshPerAttribute = source.meshPerAttribute;
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.meshPerAttribute = this.meshPerAttribute;
+      data.isInstancedBufferAttribute = true;
+      return data;
+    }
+  };
+  var _instanceLocalMatrix = /* @__PURE__ */ new Matrix4();
+  var _instanceWorldMatrix = /* @__PURE__ */ new Matrix4();
+  var _instanceIntersects = [];
+  var _box3 = /* @__PURE__ */ new Box3();
+  var _identity = /* @__PURE__ */ new Matrix4();
+  var _mesh$1 = /* @__PURE__ */ new Mesh();
+  var _sphere$3 = /* @__PURE__ */ new Sphere();
+  var InstancedMesh = class extends Mesh {
+    constructor(geometry, material, count) {
+      super(geometry, material);
+      this.isInstancedMesh = true;
+      this.instanceMatrix = new InstancedBufferAttribute(new Float32Array(count * 16), 16);
+      this.instanceColor = null;
+      this.count = count;
+      this.boundingBox = null;
+      this.boundingSphere = null;
+      for (let i2 = 0; i2 < count; i2++) {
+        this.setMatrixAt(i2, _identity);
+      }
+    }
+    computeBoundingBox() {
+      const geometry = this.geometry;
+      const count = this.count;
+      if (this.boundingBox === null) {
+        this.boundingBox = new Box3();
+      }
+      if (geometry.boundingBox === null) {
+        geometry.computeBoundingBox();
+      }
+      this.boundingBox.makeEmpty();
+      for (let i2 = 0; i2 < count; i2++) {
+        this.getMatrixAt(i2, _instanceLocalMatrix);
+        _box3.copy(geometry.boundingBox).applyMatrix4(_instanceLocalMatrix);
+        this.boundingBox.union(_box3);
+      }
+    }
+    computeBoundingSphere() {
+      const geometry = this.geometry;
+      const count = this.count;
+      if (this.boundingSphere === null) {
+        this.boundingSphere = new Sphere();
+      }
+      if (geometry.boundingSphere === null) {
+        geometry.computeBoundingSphere();
+      }
+      this.boundingSphere.makeEmpty();
+      for (let i2 = 0; i2 < count; i2++) {
+        this.getMatrixAt(i2, _instanceLocalMatrix);
+        _sphere$3.copy(geometry.boundingSphere).applyMatrix4(_instanceLocalMatrix);
+        this.boundingSphere.union(_sphere$3);
+      }
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      this.instanceMatrix.copy(source.instanceMatrix);
+      if (source.instanceColor !== null) this.instanceColor = source.instanceColor.clone();
+      this.count = source.count;
+      if (source.boundingBox !== null) this.boundingBox = source.boundingBox.clone();
+      if (source.boundingSphere !== null) this.boundingSphere = source.boundingSphere.clone();
+      return this;
+    }
+    getColorAt(index, color) {
+      color.fromArray(this.instanceColor.array, index * 3);
+    }
+    getMatrixAt(index, matrix) {
+      matrix.fromArray(this.instanceMatrix.array, index * 16);
+    }
+    raycast(raycaster, intersects) {
+      const matrixWorld = this.matrixWorld;
+      const raycastTimes = this.count;
+      _mesh$1.geometry = this.geometry;
+      _mesh$1.material = this.material;
+      if (_mesh$1.material === void 0) return;
+      if (this.boundingSphere === null) this.computeBoundingSphere();
+      _sphere$3.copy(this.boundingSphere);
+      _sphere$3.applyMatrix4(matrixWorld);
+      if (raycaster.ray.intersectsSphere(_sphere$3) === false) return;
+      for (let instanceId = 0; instanceId < raycastTimes; instanceId++) {
+        this.getMatrixAt(instanceId, _instanceLocalMatrix);
+        _instanceWorldMatrix.multiplyMatrices(matrixWorld, _instanceLocalMatrix);
+        _mesh$1.matrixWorld = _instanceWorldMatrix;
+        _mesh$1.raycast(raycaster, _instanceIntersects);
+        for (let i2 = 0, l2 = _instanceIntersects.length; i2 < l2; i2++) {
+          const intersect = _instanceIntersects[i2];
+          intersect.instanceId = instanceId;
+          intersect.object = this;
+          intersects.push(intersect);
+        }
+        _instanceIntersects.length = 0;
+      }
+    }
+    setColorAt(index, color) {
+      if (this.instanceColor === null) {
+        this.instanceColor = new InstancedBufferAttribute(new Float32Array(this.instanceMatrix.count * 3), 3);
+      }
+      color.toArray(this.instanceColor.array, index * 3);
+    }
+    setMatrixAt(index, matrix) {
+      matrix.toArray(this.instanceMatrix.array, index * 16);
+    }
+    updateMorphTargets() {
+    }
+    dispose() {
+      this.dispatchEvent({ type: "dispose" });
+    }
+  };
   var PointsMaterial = class extends Material {
     constructor(parameters) {
       super();
@@ -18343,6 +18467,353 @@
       super(canvas2, mapping, wrapS, wrapT, magFilter, minFilter, format, type, anisotropy);
       this.isCanvasTexture = true;
       this.needsUpdate = true;
+    }
+  };
+  var CylinderGeometry = class _CylinderGeometry extends BufferGeometry {
+    constructor(radiusTop = 1, radiusBottom = 1, height = 1, radialSegments = 32, heightSegments = 1, openEnded = false, thetaStart = 0, thetaLength = Math.PI * 2) {
+      super();
+      this.type = "CylinderGeometry";
+      this.parameters = {
+        radiusTop,
+        radiusBottom,
+        height,
+        radialSegments,
+        heightSegments,
+        openEnded,
+        thetaStart,
+        thetaLength
+      };
+      const scope = this;
+      radialSegments = Math.floor(radialSegments);
+      heightSegments = Math.floor(heightSegments);
+      const indices = [];
+      const vertices = [];
+      const normals = [];
+      const uvs = [];
+      let index = 0;
+      const indexArray = [];
+      const halfHeight = height / 2;
+      let groupStart = 0;
+      generateTorso();
+      if (openEnded === false) {
+        if (radiusTop > 0) generateCap(true);
+        if (radiusBottom > 0) generateCap(false);
+      }
+      this.setIndex(indices);
+      this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+      this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+      function generateTorso() {
+        const normal = new Vector3();
+        const vertex2 = new Vector3();
+        let groupCount = 0;
+        const slope = (radiusBottom - radiusTop) / height;
+        for (let y2 = 0; y2 <= heightSegments; y2++) {
+          const indexRow = [];
+          const v2 = y2 / heightSegments;
+          const radius = v2 * (radiusBottom - radiusTop) + radiusTop;
+          for (let x2 = 0; x2 <= radialSegments; x2++) {
+            const u2 = x2 / radialSegments;
+            const theta = u2 * thetaLength + thetaStart;
+            const sinTheta = Math.sin(theta);
+            const cosTheta = Math.cos(theta);
+            vertex2.x = radius * sinTheta;
+            vertex2.y = -v2 * height + halfHeight;
+            vertex2.z = radius * cosTheta;
+            vertices.push(vertex2.x, vertex2.y, vertex2.z);
+            normal.set(sinTheta, slope, cosTheta).normalize();
+            normals.push(normal.x, normal.y, normal.z);
+            uvs.push(u2, 1 - v2);
+            indexRow.push(index++);
+          }
+          indexArray.push(indexRow);
+        }
+        for (let x2 = 0; x2 < radialSegments; x2++) {
+          for (let y2 = 0; y2 < heightSegments; y2++) {
+            const a2 = indexArray[y2][x2];
+            const b2 = indexArray[y2 + 1][x2];
+            const c2 = indexArray[y2 + 1][x2 + 1];
+            const d2 = indexArray[y2][x2 + 1];
+            indices.push(a2, b2, d2);
+            indices.push(b2, c2, d2);
+            groupCount += 6;
+          }
+        }
+        scope.addGroup(groupStart, groupCount, 0);
+        groupStart += groupCount;
+      }
+      function generateCap(top) {
+        const centerIndexStart = index;
+        const uv = new Vector2();
+        const vertex2 = new Vector3();
+        let groupCount = 0;
+        const radius = top === true ? radiusTop : radiusBottom;
+        const sign = top === true ? 1 : -1;
+        for (let x2 = 1; x2 <= radialSegments; x2++) {
+          vertices.push(0, halfHeight * sign, 0);
+          normals.push(0, sign, 0);
+          uvs.push(0.5, 0.5);
+          index++;
+        }
+        const centerIndexEnd = index;
+        for (let x2 = 0; x2 <= radialSegments; x2++) {
+          const u2 = x2 / radialSegments;
+          const theta = u2 * thetaLength + thetaStart;
+          const cosTheta = Math.cos(theta);
+          const sinTheta = Math.sin(theta);
+          vertex2.x = radius * sinTheta;
+          vertex2.y = halfHeight * sign;
+          vertex2.z = radius * cosTheta;
+          vertices.push(vertex2.x, vertex2.y, vertex2.z);
+          normals.push(0, sign, 0);
+          uv.x = cosTheta * 0.5 + 0.5;
+          uv.y = sinTheta * 0.5 * sign + 0.5;
+          uvs.push(uv.x, uv.y);
+          index++;
+        }
+        for (let x2 = 0; x2 < radialSegments; x2++) {
+          const c2 = centerIndexStart + x2;
+          const i2 = centerIndexEnd + x2;
+          if (top === true) {
+            indices.push(i2, i2 + 1, c2);
+          } else {
+            indices.push(i2 + 1, i2, c2);
+          }
+          groupCount += 3;
+        }
+        scope.addGroup(groupStart, groupCount, top === true ? 1 : 2);
+        groupStart += groupCount;
+      }
+    }
+    copy(source) {
+      super.copy(source);
+      this.parameters = Object.assign({}, source.parameters);
+      return this;
+    }
+    static fromJSON(data) {
+      return new _CylinderGeometry(data.radiusTop, data.radiusBottom, data.height, data.radialSegments, data.heightSegments, data.openEnded, data.thetaStart, data.thetaLength);
+    }
+  };
+  var ConeGeometry = class _ConeGeometry extends CylinderGeometry {
+    constructor(radius = 1, height = 1, radialSegments = 32, heightSegments = 1, openEnded = false, thetaStart = 0, thetaLength = Math.PI * 2) {
+      super(0, radius, height, radialSegments, heightSegments, openEnded, thetaStart, thetaLength);
+      this.type = "ConeGeometry";
+      this.parameters = {
+        radius,
+        height,
+        radialSegments,
+        heightSegments,
+        openEnded,
+        thetaStart,
+        thetaLength
+      };
+    }
+    static fromJSON(data) {
+      return new _ConeGeometry(data.radius, data.height, data.radialSegments, data.heightSegments, data.openEnded, data.thetaStart, data.thetaLength);
+    }
+  };
+  var SphereGeometry = class _SphereGeometry extends BufferGeometry {
+    constructor(radius = 1, widthSegments = 32, heightSegments = 16, phiStart = 0, phiLength = Math.PI * 2, thetaStart = 0, thetaLength = Math.PI) {
+      super();
+      this.type = "SphereGeometry";
+      this.parameters = {
+        radius,
+        widthSegments,
+        heightSegments,
+        phiStart,
+        phiLength,
+        thetaStart,
+        thetaLength
+      };
+      widthSegments = Math.max(3, Math.floor(widthSegments));
+      heightSegments = Math.max(2, Math.floor(heightSegments));
+      const thetaEnd = Math.min(thetaStart + thetaLength, Math.PI);
+      let index = 0;
+      const grid = [];
+      const vertex2 = new Vector3();
+      const normal = new Vector3();
+      const indices = [];
+      const vertices = [];
+      const normals = [];
+      const uvs = [];
+      for (let iy = 0; iy <= heightSegments; iy++) {
+        const verticesRow = [];
+        const v2 = iy / heightSegments;
+        let uOffset = 0;
+        if (iy === 0 && thetaStart === 0) {
+          uOffset = 0.5 / widthSegments;
+        } else if (iy === heightSegments && thetaEnd === Math.PI) {
+          uOffset = -0.5 / widthSegments;
+        }
+        for (let ix = 0; ix <= widthSegments; ix++) {
+          const u2 = ix / widthSegments;
+          vertex2.x = -radius * Math.cos(phiStart + u2 * phiLength) * Math.sin(thetaStart + v2 * thetaLength);
+          vertex2.y = radius * Math.cos(thetaStart + v2 * thetaLength);
+          vertex2.z = radius * Math.sin(phiStart + u2 * phiLength) * Math.sin(thetaStart + v2 * thetaLength);
+          vertices.push(vertex2.x, vertex2.y, vertex2.z);
+          normal.copy(vertex2).normalize();
+          normals.push(normal.x, normal.y, normal.z);
+          uvs.push(u2 + uOffset, 1 - v2);
+          verticesRow.push(index++);
+        }
+        grid.push(verticesRow);
+      }
+      for (let iy = 0; iy < heightSegments; iy++) {
+        for (let ix = 0; ix < widthSegments; ix++) {
+          const a2 = grid[iy][ix + 1];
+          const b2 = grid[iy][ix];
+          const c2 = grid[iy + 1][ix];
+          const d2 = grid[iy + 1][ix + 1];
+          if (iy !== 0 || thetaStart > 0) indices.push(a2, b2, d2);
+          if (iy !== heightSegments - 1 || thetaEnd < Math.PI) indices.push(b2, c2, d2);
+        }
+      }
+      this.setIndex(indices);
+      this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+      this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+    }
+    copy(source) {
+      super.copy(source);
+      this.parameters = Object.assign({}, source.parameters);
+      return this;
+    }
+    static fromJSON(data) {
+      return new _SphereGeometry(data.radius, data.widthSegments, data.heightSegments, data.phiStart, data.phiLength, data.thetaStart, data.thetaLength);
+    }
+  };
+  var TorusGeometry = class _TorusGeometry extends BufferGeometry {
+    constructor(radius = 1, tube = 0.4, radialSegments = 12, tubularSegments = 48, arc = Math.PI * 2) {
+      super();
+      this.type = "TorusGeometry";
+      this.parameters = {
+        radius,
+        tube,
+        radialSegments,
+        tubularSegments,
+        arc
+      };
+      radialSegments = Math.floor(radialSegments);
+      tubularSegments = Math.floor(tubularSegments);
+      const indices = [];
+      const vertices = [];
+      const normals = [];
+      const uvs = [];
+      const center = new Vector3();
+      const vertex2 = new Vector3();
+      const normal = new Vector3();
+      for (let j2 = 0; j2 <= radialSegments; j2++) {
+        for (let i2 = 0; i2 <= tubularSegments; i2++) {
+          const u2 = i2 / tubularSegments * arc;
+          const v2 = j2 / radialSegments * Math.PI * 2;
+          vertex2.x = (radius + tube * Math.cos(v2)) * Math.cos(u2);
+          vertex2.y = (radius + tube * Math.cos(v2)) * Math.sin(u2);
+          vertex2.z = tube * Math.sin(v2);
+          vertices.push(vertex2.x, vertex2.y, vertex2.z);
+          center.x = radius * Math.cos(u2);
+          center.y = radius * Math.sin(u2);
+          normal.subVectors(vertex2, center).normalize();
+          normals.push(normal.x, normal.y, normal.z);
+          uvs.push(i2 / tubularSegments);
+          uvs.push(j2 / radialSegments);
+        }
+      }
+      for (let j2 = 1; j2 <= radialSegments; j2++) {
+        for (let i2 = 1; i2 <= tubularSegments; i2++) {
+          const a2 = (tubularSegments + 1) * j2 + i2 - 1;
+          const b2 = (tubularSegments + 1) * (j2 - 1) + i2 - 1;
+          const c2 = (tubularSegments + 1) * (j2 - 1) + i2;
+          const d2 = (tubularSegments + 1) * j2 + i2;
+          indices.push(a2, b2, d2);
+          indices.push(b2, c2, d2);
+        }
+      }
+      this.setIndex(indices);
+      this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+      this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+    }
+    copy(source) {
+      super.copy(source);
+      this.parameters = Object.assign({}, source.parameters);
+      return this;
+    }
+    static fromJSON(data) {
+      return new _TorusGeometry(data.radius, data.tube, data.radialSegments, data.tubularSegments, data.arc);
+    }
+  };
+  var MeshStandardMaterial = class extends Material {
+    constructor(parameters) {
+      super();
+      this.isMeshStandardMaterial = true;
+      this.defines = { "STANDARD": "" };
+      this.type = "MeshStandardMaterial";
+      this.color = new Color(16777215);
+      this.roughness = 1;
+      this.metalness = 0;
+      this.map = null;
+      this.lightMap = null;
+      this.lightMapIntensity = 1;
+      this.aoMap = null;
+      this.aoMapIntensity = 1;
+      this.emissive = new Color(0);
+      this.emissiveIntensity = 1;
+      this.emissiveMap = null;
+      this.bumpMap = null;
+      this.bumpScale = 1;
+      this.normalMap = null;
+      this.normalMapType = TangentSpaceNormalMap;
+      this.normalScale = new Vector2(1, 1);
+      this.displacementMap = null;
+      this.displacementScale = 1;
+      this.displacementBias = 0;
+      this.roughnessMap = null;
+      this.metalnessMap = null;
+      this.alphaMap = null;
+      this.envMap = null;
+      this.envMapIntensity = 1;
+      this.wireframe = false;
+      this.wireframeLinewidth = 1;
+      this.wireframeLinecap = "round";
+      this.wireframeLinejoin = "round";
+      this.flatShading = false;
+      this.fog = true;
+      this.setValues(parameters);
+    }
+    copy(source) {
+      super.copy(source);
+      this.defines = { "STANDARD": "" };
+      this.color.copy(source.color);
+      this.roughness = source.roughness;
+      this.metalness = source.metalness;
+      this.map = source.map;
+      this.lightMap = source.lightMap;
+      this.lightMapIntensity = source.lightMapIntensity;
+      this.aoMap = source.aoMap;
+      this.aoMapIntensity = source.aoMapIntensity;
+      this.emissive.copy(source.emissive);
+      this.emissiveMap = source.emissiveMap;
+      this.emissiveIntensity = source.emissiveIntensity;
+      this.bumpMap = source.bumpMap;
+      this.bumpScale = source.bumpScale;
+      this.normalMap = source.normalMap;
+      this.normalMapType = source.normalMapType;
+      this.normalScale.copy(source.normalScale);
+      this.displacementMap = source.displacementMap;
+      this.displacementScale = source.displacementScale;
+      this.displacementBias = source.displacementBias;
+      this.roughnessMap = source.roughnessMap;
+      this.metalnessMap = source.metalnessMap;
+      this.alphaMap = source.alphaMap;
+      this.envMap = source.envMap;
+      this.envMapIntensity = source.envMapIntensity;
+      this.wireframe = source.wireframe;
+      this.wireframeLinewidth = source.wireframeLinewidth;
+      this.wireframeLinecap = source.wireframeLinecap;
+      this.wireframeLinejoin = source.wireframeLinejoin;
+      this.flatShading = source.flatShading;
+      this.fog = source.fog;
+      return this;
     }
   };
   function convertArray(array, type, forceClone) {
@@ -18925,6 +19396,162 @@
     }
   };
   Loader.DEFAULT_MATERIAL_NAME = "__DEFAULT";
+  var Light = class extends Object3D {
+    constructor(color, intensity = 1) {
+      super();
+      this.isLight = true;
+      this.type = "Light";
+      this.color = new Color(color);
+      this.intensity = intensity;
+    }
+    dispose() {
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      this.color.copy(source.color);
+      this.intensity = source.intensity;
+      return this;
+    }
+    toJSON(meta) {
+      const data = super.toJSON(meta);
+      data.object.color = this.color.getHex();
+      data.object.intensity = this.intensity;
+      if (this.groundColor !== void 0) data.object.groundColor = this.groundColor.getHex();
+      if (this.distance !== void 0) data.object.distance = this.distance;
+      if (this.angle !== void 0) data.object.angle = this.angle;
+      if (this.decay !== void 0) data.object.decay = this.decay;
+      if (this.penumbra !== void 0) data.object.penumbra = this.penumbra;
+      if (this.shadow !== void 0) data.object.shadow = this.shadow.toJSON();
+      return data;
+    }
+  };
+  var _projScreenMatrix$1 = /* @__PURE__ */ new Matrix4();
+  var _lightPositionWorld$1 = /* @__PURE__ */ new Vector3();
+  var _lookTarget$1 = /* @__PURE__ */ new Vector3();
+  var LightShadow = class {
+    constructor(camera2) {
+      this.camera = camera2;
+      this.bias = 0;
+      this.normalBias = 0;
+      this.radius = 1;
+      this.blurSamples = 8;
+      this.mapSize = new Vector2(512, 512);
+      this.map = null;
+      this.mapPass = null;
+      this.matrix = new Matrix4();
+      this.autoUpdate = true;
+      this.needsUpdate = false;
+      this._frustum = new Frustum();
+      this._frameExtents = new Vector2(1, 1);
+      this._viewportCount = 1;
+      this._viewports = [
+        new Vector4(0, 0, 1, 1)
+      ];
+    }
+    getViewportCount() {
+      return this._viewportCount;
+    }
+    getFrustum() {
+      return this._frustum;
+    }
+    updateMatrices(light) {
+      const shadowCamera = this.camera;
+      const shadowMatrix = this.matrix;
+      _lightPositionWorld$1.setFromMatrixPosition(light.matrixWorld);
+      shadowCamera.position.copy(_lightPositionWorld$1);
+      _lookTarget$1.setFromMatrixPosition(light.target.matrixWorld);
+      shadowCamera.lookAt(_lookTarget$1);
+      shadowCamera.updateMatrixWorld();
+      _projScreenMatrix$1.multiplyMatrices(shadowCamera.projectionMatrix, shadowCamera.matrixWorldInverse);
+      this._frustum.setFromProjectionMatrix(_projScreenMatrix$1);
+      shadowMatrix.set(
+        0.5,
+        0,
+        0,
+        0.5,
+        0,
+        0.5,
+        0,
+        0.5,
+        0,
+        0,
+        0.5,
+        0.5,
+        0,
+        0,
+        0,
+        1
+      );
+      shadowMatrix.multiply(_projScreenMatrix$1);
+    }
+    getViewport(viewportIndex) {
+      return this._viewports[viewportIndex];
+    }
+    getFrameExtents() {
+      return this._frameExtents;
+    }
+    dispose() {
+      if (this.map) {
+        this.map.dispose();
+      }
+      if (this.mapPass) {
+        this.mapPass.dispose();
+      }
+    }
+    copy(source) {
+      this.camera = source.camera.clone();
+      this.bias = source.bias;
+      this.radius = source.radius;
+      this.mapSize.copy(source.mapSize);
+      return this;
+    }
+    clone() {
+      return new this.constructor().copy(this);
+    }
+    toJSON() {
+      const object = {};
+      if (this.bias !== 0) object.bias = this.bias;
+      if (this.normalBias !== 0) object.normalBias = this.normalBias;
+      if (this.radius !== 1) object.radius = this.radius;
+      if (this.mapSize.x !== 512 || this.mapSize.y !== 512) object.mapSize = this.mapSize.toArray();
+      object.camera = this.camera.toJSON(false).object;
+      delete object.camera.matrix;
+      return object;
+    }
+  };
+  var DirectionalLightShadow = class extends LightShadow {
+    constructor() {
+      super(new OrthographicCamera(-5, 5, 5, -5, 0.5, 500));
+      this.isDirectionalLightShadow = true;
+    }
+  };
+  var DirectionalLight = class extends Light {
+    constructor(color, intensity) {
+      super(color, intensity);
+      this.isDirectionalLight = true;
+      this.type = "DirectionalLight";
+      this.position.copy(Object3D.DEFAULT_UP);
+      this.updateMatrix();
+      this.target = new Object3D();
+      this.shadow = new DirectionalLightShadow();
+    }
+    dispose() {
+      this.shadow.dispose();
+    }
+    copy(source) {
+      super.copy(source);
+      this.target = source.target.clone();
+      this.shadow = source.shadow.clone();
+      return this;
+    }
+  };
+  var AmbientLight = class extends Light {
+    constructor(color, intensity) {
+      super(color, intensity);
+      this.isAmbientLight = true;
+      this.type = "AmbientLight";
+    }
+  };
   var Clock = class {
     constructor(autoStart = true) {
       this.autoStart = autoStart;
@@ -25117,7 +25744,6 @@ void main(){
   var WREATH_BUNCH = 300;
   var WR_S = 1500;
   var WR_RP = 455;
-  var WR_TP = 152;
   var WR_K = WREATH_R / WR_RP;
   var WR_PLANE = WR_S * WR_K;
   function hash2(a2, b2) {
@@ -25665,345 +26291,249 @@ void main(){
       ornaments.push(sp);
     }
   }
-  var wreathMat = new MeshBasicMaterial({
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    depthTest: false
-  });
-  var wreathMesh = new Mesh(new PlaneGeometry(WR_PLANE, WR_PLANE), wreathMat);
-  wreathMesh.position.set(0, WREATH_Y, 0.8);
-  wreathMesh.renderOrder = 6;
-  wreathMesh.visible = false;
-  world.add(wreathMesh);
-  var wreathTexBuilt = false;
-  function drawRibbonBow(g2, x2, y2, w2, rot = 0) {
-    g2.save();
-    g2.translate(x2, y2);
-    g2.rotate(rot);
-    g2.shadowColor = "rgba(0,8,4,.75)";
-    g2.shadowBlur = w2 * 0.06;
-    g2.shadowOffsetY = w2 * 0.025;
-    const tail = (sx, k2) => {
-      g2.beginPath();
-      g2.moveTo(sx * w2 * 0.035, w2 * 0.03);
-      g2.bezierCurveTo(
-        sx * w2 * 0.13,
-        w2 * (0.16 * k2),
-        sx * w2 * 0.24,
-        w2 * (0.34 * k2),
-        sx * w2 * 0.3,
-        w2 * (0.5 * k2)
-      );
-      g2.lineTo(sx * w2 * 0.2, w2 * (0.46 * k2));
-      g2.lineTo(sx * w2 * 0.24, w2 * (0.53 * k2));
-      g2.lineTo(sx * w2 * 0.14, w2 * (0.47 * k2));
-      g2.bezierCurveTo(sx * w2 * 0.1, w2 * (0.3 * k2), sx * w2 * 0.02, w2 * (0.15 * k2), -sx * w2 * 0.01, w2 * 0.04);
-      g2.closePath();
-      const tg = g2.createLinearGradient(0, 0, sx * w2 * 0.3, w2 * 0.5);
-      tg.addColorStop(0, "#d9232c");
-      tg.addColorStop(0.55, "#a4131b");
-      tg.addColorStop(1, "#6d0a10");
-      g2.fillStyle = tg;
-      g2.fill();
-      g2.strokeStyle = "rgba(255,140,132,.22)";
-      g2.lineWidth = w2 * 5e-3;
-      g2.stroke();
-    };
-    tail(-1, 1);
-    tail(1, 0.88);
-    const loop = (sx, lift) => {
-      g2.beginPath();
-      g2.moveTo(0, 0);
-      g2.bezierCurveTo(
-        sx * w2 * 0.09,
-        -w2 * lift,
-        sx * w2 * 0.24,
-        -w2 * (lift + 0.06),
-        sx * w2 * 0.305,
-        -w2 * (lift - 0.02)
-      );
-      g2.bezierCurveTo(sx * w2 * 0.275, w2 * 0.02, sx * w2 * 0.28, w2 * 0.07, sx * w2 * 0.245, w2 * 0.095);
-      g2.bezierCurveTo(sx * w2 * 0.14, w2 * 0.1, sx * w2 * 0.04, w2 * 0.06, 0, w2 * 0.01);
-      g2.closePath();
-      const lg2 = g2.createLinearGradient(0, -w2 * lift, sx * w2 * 0.3, w2 * 0.08);
-      lg2.addColorStop(0, "#8d0d14");
-      lg2.addColorStop(0.3, "#c81d26");
-      lg2.addColorStop(0.62, "#ef4a48");
-      lg2.addColorStop(1, "#a01018");
-      g2.fillStyle = lg2;
-      g2.fill();
-      g2.save();
-      g2.beginPath();
-      g2.moveTo(0, 0);
-      g2.bezierCurveTo(sx * w2 * 0.09, -w2 * lift, sx * w2 * 0.2, -w2 * (lift + 0.04), sx * w2 * 0.22, -w2 * (lift - 0.02));
-      g2.bezierCurveTo(sx * w2 * 0.18, w2 * 0.05, sx * w2 * 0.06, w2 * 0.07, 0, w2 * 0.01);
-      g2.closePath();
-      const dk = g2.createRadialGradient(sx * w2 * 0.03, 0, 0, sx * w2 * 0.03, 0, w2 * 0.22);
-      dk.addColorStop(0, "rgba(58,3,7,.62)");
-      dk.addColorStop(1, "rgba(58,3,7,0)");
-      g2.fillStyle = dk;
-      g2.fill();
-      g2.restore();
-      g2.save();
-      g2.beginPath();
-      g2.moveTo(0, 0);
-      g2.bezierCurveTo(
-        sx * w2 * 0.09,
-        -w2 * lift,
-        sx * w2 * 0.24,
-        -w2 * (lift + 0.06),
-        sx * w2 * 0.305,
-        -w2 * (lift - 0.02)
-      );
-      g2.bezierCurveTo(sx * w2 * 0.275, w2 * 0.02, sx * w2 * 0.28, w2 * 0.07, sx * w2 * 0.245, w2 * 0.095);
-      g2.bezierCurveTo(sx * w2 * 0.14, w2 * 0.1, sx * w2 * 0.04, w2 * 0.06, 0, w2 * 0.01);
-      g2.closePath();
-      g2.clip();
-      g2.strokeStyle = "rgba(255,214,206,.60)";
-      g2.lineWidth = w2 * 0.013;
-      g2.beginPath();
-      g2.moveTo(sx * w2 * 0.05, -w2 * (lift - 5e-3));
-      g2.bezierCurveTo(
-        sx * w2 * 0.12,
-        -w2 * (lift + 0.035),
-        sx * w2 * 0.21,
-        -w2 * (lift + 0.035),
-        sx * w2 * 0.268,
-        -w2 * (lift - 0.02)
-      );
-      g2.stroke();
-      g2.strokeStyle = "rgba(255,255,252,.30)";
-      g2.lineWidth = w2 * 5e-3;
-      g2.stroke();
-      g2.restore();
-    };
-    loop(-1, 0.155);
-    loop(1, 0.135);
-    const kg = g2.createLinearGradient(-w2 * 0.05, -w2 * 0.08, w2 * 0.05, w2 * 0.08);
-    kg.addColorStop(0, "#ff7b74");
-    kg.addColorStop(0.4, "#d21f28");
-    kg.addColorStop(1, "#7d0a10");
-    g2.fillStyle = kg;
-    g2.beginPath();
-    g2.ellipse(0, 0, w2 * 0.058, w2 * 0.078, 0, 0, TAU);
-    g2.fill();
-    g2.strokeStyle = "rgba(255,190,182,.4)";
-    g2.lineWidth = w2 * 5e-3;
-    g2.beginPath();
-    g2.ellipse(0, 0, w2 * 0.05, w2 * 0.068, 0, Math.PI * 1.1, Math.PI * 1.6);
-    g2.stroke();
-    g2.restore();
-  }
-  function buildWreathCanvas() {
-    const S2 = WR_S;
-    const c2 = document.createElement("canvas");
-    c2.width = c2.height = S2;
-    const g2 = c2.getContext("2d");
-    const cx = S2 / 2, cy = S2 / 2;
-    const RP = WR_RP, TP = WR_TP;
-    const rnd = mulberry32(20241225);
-    g2.lineCap = "round";
-    g2.lineJoin = "round";
+  var wreathGroup = new Group();
+  wreathGroup.position.set(0, WREATH_Y, 0);
+  wreathGroup.visible = false;
+  world.add(wreathGroup);
+  var wreathAmb = new AmbientLight(12175270, 1.9);
+  var wreathKey = new DirectionalLight(16773852, 2.6);
+  wreathKey.position.set(-9, 12, 15);
+  var wreathFill = new DirectionalLight(10469600, 1.1);
+  wreathFill.position.set(8, -5, -10);
+  wreathGroup.add(wreathAmb, wreathKey, wreathFill);
+  var wreathBuilt = false;
+  var wreathParts = [];
+  function buildWreath3D() {
+    if (wreathBuilt) return;
+    wreathBuilt = true;
+    const rnd = mulberry32(12252024);
+    const dummy = new Object3D();
+    const coreMat = new MeshStandardMaterial({
+      color: 1853990,
+      roughness: 0.95,
+      metalness: 0,
+      emissive: 861203,
+      emissiveIntensity: 0.7,
+      transparent: true,
+      opacity: 0,
+      depthWrite: true
+    });
+    const coreGeo = new TorusGeometry(WREATH_R, WREATH_T * 0.78, 16, 160);
     {
-      const grd = g2.createRadialGradient(cx, cy, RP - TP * 0.98, cx, cy, RP + TP * 0.98);
-      grd.addColorStop(0, "rgba(9,28,14,0)");
-      grd.addColorStop(0.07, "rgba(14,40,19,0.97)");
-      grd.addColorStop(0.42, "rgba(19,52,24,1)");
-      grd.addColorStop(0.8, "rgba(15,43,20,0.98)");
-      grd.addColorStop(1, "rgba(6,18,9,0)");
-      g2.fillStyle = grd;
-      g2.beginPath();
-      g2.arc(cx, cy, RP + TP * 0.98, 0, TAU);
-      g2.fill();
+      const pa2 = coreGeo.attributes.position;
+      for (let i2 = 0; i2 < pa2.count; i2++) pa2.setZ(i2, pa2.getZ(i2) * 0.78);
+      pa2.needsUpdate = true;
     }
-    const needle = (x2, y2, ang, len, w2, hue, sat, lit) => {
-      g2.strokeStyle = `hsl(${hue.toFixed(0)},${sat.toFixed(0)}%,${lit.toFixed(0)}%)`;
-      g2.lineWidth = w2;
-      const mx = x2 + Math.cos(ang - 0.18) * len * 0.54;
-      const my = y2 + Math.sin(ang - 0.18) * len * 0.54;
-      g2.beginPath();
-      g2.moveTo(x2, y2);
-      g2.quadraticCurveTo(mx, my, x2 + Math.cos(ang + 0.14) * len, y2 + Math.sin(ang + 0.14) * len);
-      g2.stroke();
+    const core = new Mesh(coreGeo, coreMat);
+    core.renderOrder = 6;
+    wreathGroup.add(core);
+    wreathParts.push(coreMat);
+    const NEEDLES = 26e3;
+    const needleGeo = new ConeGeometry(0.085, 0.5, 3, 1);
+    needleGeo.translate(0, 0.25, 0);
+    const needleMat = new MeshStandardMaterial({
+      color: 16777215,
+      roughness: 0.86,
+      metalness: 0,
+      emissive: 1455389,
+      emissiveIntensity: 0.85,
+      // 兜底补光，暗处也不会发黑
+      transparent: true,
+      opacity: 0,
+      depthWrite: true,
+      vertexColors: true
+    });
+    const needles = new InstancedMesh(needleGeo, needleMat, NEEDLES);
+    needles.instanceMatrix.setUsage(StaticDrawUsage);
+    const up = new Vector3(0, 1, 0);
+    const dir = new Vector3();
+    const col = new Color();
+    for (let i2 = 0; i2 < NEEDLES; i2++) {
+      const a2 = rnd() * TAU;
+      const phi = rnd() * TAU;
+      const rad = Math.pow(rnd(), 0.42);
+      const rOff = Math.cos(phi) * rad * WREATH_T;
+      const zOff = Math.sin(phi) * rad * 1.12;
+      const rr2 = WREATH_R + rOff;
+      dummy.position.set(Math.cos(a2) * rr2, Math.sin(a2) * rr2, zOff);
+      dir.set(Math.cos(a2) * Math.cos(phi), Math.sin(a2) * Math.cos(phi), Math.sin(phi) * 1.15);
+      dir.x += (rnd() - 0.5) * 0.42;
+      dir.y += (rnd() - 0.5) * 0.42 - 0.22;
+      dir.z += (rnd() - 0.5) * 0.6;
+      dir.normalize();
+      dummy.quaternion.setFromUnitVectors(up, dir);
+      dummy.scale.set(0.8 + rnd() * 0.5, 0.55 + rnd() * 0.85, 0.8 + rnd() * 0.5);
+      dummy.updateMatrix();
+      needles.setMatrixAt(i2, dummy.matrix);
+      const lit = 0.5 + 0.5 * Math.cos(a2 + Math.PI * 0.75);
+      const h2 = 0.27 + rnd() * 0.1;
+      const s2 = 0.42 + rnd() * 0.3;
+      const l2 = 0.28 + lit * 0.22 + rnd() * 0.14;
+      col.setHSL(h2, s2, Math.min(0.74, l2));
+      if (rnd() < 0.08) col.setHSL(0.2, 0.1, 0.7 + rnd() * 0.2);
+      needles.setColorAt(i2, col);
+    }
+    needles.instanceMatrix.needsUpdate = true;
+    if (needles.instanceColor) needles.instanceColor.needsUpdate = true;
+    needles.frustumCulled = false;
+    needles.renderOrder = 7;
+    wreathGroup.add(needles);
+    wreathParts.push(needleMat);
+    const metalMat = new MeshStandardMaterial({
+      color: 15778126,
+      roughness: 0.24,
+      metalness: 0.86,
+      emissive: 3811336,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0,
+      depthWrite: true
+    });
+    const berryMat = new MeshStandardMaterial({
+      color: 14694702,
+      roughness: 0.3,
+      metalness: 0.08,
+      emissive: 3278340,
+      emissiveIntensity: 0.45,
+      transparent: true,
+      opacity: 0,
+      depthWrite: true
+    });
+    const ribbonMat = new MeshStandardMaterial({
+      color: 14168636,
+      roughness: 0.36,
+      metalness: 0.18,
+      emissive: 2753800,
+      emissiveIntensity: 0.5,
+      transparent: true,
+      opacity: 0,
+      depthWrite: true
+    });
+    const giftMats = [11871262, 2059070, 13081146].map((c2) => new MeshStandardMaterial({
+      color: c2,
+      roughness: 0.5,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0,
+      depthWrite: true
+    }));
+    wreathParts.push(metalMat, berryMat, ribbonMat, ...giftMats);
+    const ringPos = (deg, radOff = 0, z2 = 0) => {
+      const a2 = deg * Math.PI / 180;
+      return new Vector3(Math.cos(a2) * (WREATH_R + radOff), Math.sin(a2) * (WREATH_R + radOff), z2);
     };
-    const sprig = (bx, by, dir, len, lit, wide) => {
-      const ex = bx + Math.cos(dir) * len, ey = by + Math.sin(dir) * len;
-      g2.strokeStyle = `rgba(${50 + lit * 20 | 0},${38 + lit * 16 | 0},${22 + lit * 10 | 0},.5)`;
-      g2.lineWidth = 2.6 * wide;
-      g2.beginPath();
-      g2.moveTo(bx, by);
-      g2.quadraticCurveTo(bx + Math.cos(dir - 0.14) * len * 0.55, by + Math.sin(dir - 0.14) * len * 0.55, ex, ey);
-      g2.stroke();
-      const n2 = 9 + Math.floor(rnd() * 4);
-      for (let i2 = 0; i2 < n2; i2++) {
-        const t2 = 0.1 + i2 / (n2 - 1) * 0.9;
-        const px = bx + Math.cos(dir) * len * t2;
-        const py = by + Math.sin(dir) * len * t2;
-        for (const sgn of [-1, 1]) {
-          const a2 = dir + sgn * (0.5 + rnd() * 0.45);
-          const nl = len * (0.58 - 0.32 * t2) * (0.68 + rnd() * 0.6);
-          const hue = 88 + rnd() * 28;
-          const sat = 40 + rnd() * 28;
-          const li2 = 9 + rnd() * 9 + t2 * 6 + lit * (16 + rnd() * 18);
-          needle(px, py, a2, nl, (1.7 + rnd() * 1.7) * wide, hue, sat, Math.min(62, li2));
-          if (rnd() < 0.45) {
-            needle(
-              px,
-              py,
-              a2 + sgn * (0.1 + rnd() * 0.2),
-              nl * (0.55 + rnd() * 0.35),
-              (1.2 + rnd() * 1.2) * wide,
-              hue,
-              sat * 1.02,
-              Math.min(66, li2 + 8 + rnd() * 10)
-            );
-          }
+    {
+      const berryGeo = new SphereGeometry(0.24, 12, 9);
+      const clusters = 20, per = 3, total = clusters * per;
+      const berries = new InstancedMesh(berryGeo, berryMat, total);
+      let k2 = 0;
+      for (let c2 = 0; c2 < clusters; c2++) {
+        const deg = c2 / clusters * 360 + (rnd() - 0.5) * 9;
+        const z2 = 0.74 + (rnd() - 0.5) * 0.55;
+        for (let j2 = 0; j2 < per; j2++) {
+          const p2 = ringPos(deg + (j2 - 1) * 2.1, 0.86 + (rnd() - 0.5) * 0.34, z2 + (rnd() - 0.5) * 0.42);
+          dummy.position.copy(p2);
+          dummy.quaternion.identity();
+          dummy.scale.setScalar(0.86 + rnd() * 0.42);
+          dummy.updateMatrix();
+          berries.setMatrixAt(k2++, dummy.matrix);
         }
       }
-    };
-    const put = (count, rBase, rJit, lenMin, lenMax, mode, wide = 1) => {
-      for (let i2 = 0; i2 < count; i2++) {
-        const a2 = i2 / count * TAU + (rnd() - 0.5) * (TAU / count) * 1.7;
-        const rr2 = rBase + (rnd() - 0.5) * rJit;
-        const bx = cx + Math.cos(a2) * rr2, by = cy + Math.sin(a2) * rr2;
-        let dir;
-        if (mode === "out") dir = a2 + (rnd() - 0.5) * 0.8;
-        else if (mode === "in") dir = a2 + Math.PI + (rnd() - 0.5) * 0.8;
-        else dir = a2 + (rnd() < 0.5 ? 1 : -1) * (Math.PI * 0.5 + (rnd() - 0.5) * 0.9);
-        const len = TP * (lenMin + (lenMax - lenMin) * rnd());
-        const lit = Math.pow(0.5 + 0.5 * Math.cos(a2 + Math.PI * 0.78), 1.4);
-        sprig(bx, by, dir, len, lit, wide);
-      }
-    };
-    put(230, RP + TP * 0.62, TP * 0.42, 0.26, 0.5, "out");
-    put(210, RP - TP * 0.62, TP * 0.42, 0.22, 0.44, "in");
-    put(300, RP, TP * 1.1, 0.34, 0.62, "tan");
-    put(230, RP + TP * 0.28, TP * 0.85, 0.28, 0.55, "out");
-    put(190, RP - TP * 0.28, TP * 0.85, 0.26, 0.52, "in");
-    put(120, RP + TP * 0.12, TP * 0.9, 0.34, 0.6, "out", 1.25);
-    g2.globalCompositeOperation = "source-atop";
-    for (let i2 = 0; i2 < 72; i2++) {
-      const a2 = rnd() * TAU, rr2 = RP + (rnd() - 0.5) * TP * 1.7;
-      const x2 = cx + Math.cos(a2) * rr2, y2 = cy + Math.sin(a2) * rr2;
-      const rad = TP * (0.35 + rnd() * 0.55);
-      const dg = g2.createRadialGradient(x2, y2, 0, x2, y2, rad);
-      dg.addColorStop(0, "rgba(2,14,6,.38)");
-      dg.addColorStop(1, "rgba(2,12,6,0)");
-      g2.fillStyle = dg;
-      g2.beginPath();
-      g2.arc(x2, y2, rad, 0, TAU);
-      g2.fill();
+      berries.instanceMatrix.needsUpdate = true;
+      berries.frustumCulled = false;
+      berries.renderOrder = 8;
+      wreathGroup.add(berries);
     }
-    g2.globalCompositeOperation = "source-over";
-    for (let i2 = 0; i2 < 3200; i2++) {
-      const a2 = rnd() * TAU;
-      const rr2 = RP + (rnd() - 0.5) * TP * 1.9;
-      const x2 = cx + Math.cos(a2) * rr2, y2 = cy + Math.sin(a2) * rr2;
-      const lit = Math.pow(0.5 + 0.5 * Math.cos(a2 + Math.PI * 0.78), 1.6);
-      g2.fillStyle = `hsla(${(88 + rnd() * 36).toFixed(0)},${(24 + rnd() * 30).toFixed(0)}%,${(34 + lit * 30 + rnd() * 10).toFixed(0)}%,${(0.08 + rnd() * 0.22).toFixed(2)})`;
-      const sz = 0.7 + rnd() * 1.4;
-      g2.fillRect(x2, y2, sz, sz);
-    }
-    g2.globalCompositeOperation = "source-atop";
     {
-      const lg = g2.createRadialGradient(cx - RP * 0.72, cy - RP * 0.72, 0, cx, cy, RP * 1.7);
-      lg.addColorStop(0, "rgba(255,246,214,.22)");
-      lg.addColorStop(0.45, "rgba(255,246,214,.03)");
-      lg.addColorStop(1, "rgba(255,246,214,0)");
-      g2.fillStyle = lg;
-      g2.fillRect(0, 0, S2, S2);
-      const dk = g2.createRadialGradient(cx + RP * 0.78, cy + RP * 0.82, 0, cx + RP * 0.42, cy + RP * 0.42, RP * 1.85);
-      dk.addColorStop(0, "rgba(0,10,4,.34)");
-      dk.addColorStop(1, "rgba(0,10,4,0)");
-      g2.fillStyle = dk;
-      g2.fillRect(0, 0, S2, S2);
-    }
-    g2.globalCompositeOperation = "source-over";
-    const D2 = (d2) => d2 * Math.PI / 180;
-    const at2 = (deg, rad) => [cx + Math.cos(D2(deg)) * rad, cy - Math.sin(D2(deg)) * rad];
-    const stamp = (tex, deg, rad, size, rot = 0) => {
-      const [x2, y2] = at2(deg, rad);
-      g2.save();
-      g2.translate(x2, y2);
-      g2.rotate(rot);
-      g2.shadowColor = "rgba(0,8,4,.72)";
-      g2.shadowBlur = size * 0.06;
-      g2.shadowOffsetY = size * 0.03;
-      g2.drawImage(tex.image, -size / 2, -size / 2, size, size);
-      g2.restore();
-    };
-    const berries = (deg, rad, size) => {
-      const [x2, y2] = at2(deg, rad);
-      for (let i2 = 0; i2 < 4; i2++) {
-        const a2 = rnd() * TAU, r2 = size * 0.26 * rnd();
-        g2.save();
-        g2.shadowColor = "rgba(0,8,4,.7)";
-        g2.shadowBlur = size * 0.1;
-        g2.drawImage(
-          TEX_WREATH.berry.image,
-          x2 + Math.cos(a2) * r2 - size * 0.4,
-          y2 + Math.sin(a2) * r2 - size * 0.4,
-          size * 0.8,
-          size * 0.8
-        );
-        g2.restore();
+      const bellGeo = new SphereGeometry(0.3, 14, 10);
+      const slotGeo = new ConeGeometry(0.15, 0.2, 10);
+      const bells = new InstancedMesh(bellGeo, metalMat, 12);
+      const slots = new InstancedMesh(slotGeo, metalMat, 12);
+      for (let i2 = 0; i2 < 12; i2++) {
+        const deg = i2 / 12 * 360 + (rnd() - 0.5) * 12;
+        const p2 = ringPos(deg, 0.92, 0.84 + (rnd() - 0.5) * 0.4);
+        dummy.position.copy(p2);
+        dummy.quaternion.identity();
+        dummy.scale.set(1, 1.05, 1);
+        dummy.updateMatrix();
+        bells.setMatrixAt(i2, dummy.matrix);
+        dummy.position.y -= 0.26;
+        dummy.rotation.set(Math.PI, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        slots.setMatrixAt(i2, dummy.matrix);
+        dummy.rotation.set(0, 0, 0);
       }
-    };
+      bells.instanceMatrix.needsUpdate = true;
+      slots.instanceMatrix.needsUpdate = true;
+      wreathGroup.add(bells, slots);
+    }
     {
-      const [x2, y2] = at2(93, RP + TP * 0.2);
-      drawRibbonBow(g2, x2, y2, 560, D2(-2));
+      const degs = [58, -24, -158, 172, -64, 126, -104, 18, 146, -186, -40, 96];
+      const boxGeo = new BoxGeometry(0.8, 0.8, 0.8);
+      const bandGeo = new BoxGeometry(0.86, 0.16, 0.86);
+      const band2Geo = new BoxGeometry(0.16, 0.86, 0.86);
+      degs.forEach((deg, i2) => {
+        const p2 = ringPos(deg, 0.34, 0.64 + (rnd() - 0.5) * 0.5);
+        const mk = (geo, mat) => {
+          const m2 = new Mesh(geo, mat);
+          m2.position.copy(p2);
+          m2.rotation.z = (rnd() - 0.5) * 0.5;
+          return m2;
+        };
+        const gift = mk(boxGeo, giftMats[i2 % giftMats.length]);
+        wreathGroup.add(gift, mk(bandGeo, metalMat), mk(band2Geo, metalMat));
+      });
     }
-    [[122, 190], [-42, 182], [-110, 172], [178, 168], [-74, 158], [-150, 150], [92, 148], [-194, 152], [6, 146]].forEach(([a2, sz], i2) => {
-      const [x2, y2] = at2(a2, RP - TP * 0.02);
-      drawRibbonBow(g2, x2, y2, sz, D2((i2 % 2 ? 1 : -1) * 10));
-    });
-    [[152, 300], [48, 286], [-128, 292], [-96, 272], [-164, 262], [200, 268], [108, 250], [-8, 246], [-176, 240], [76, 236]].forEach(([a2, sz], i2) => stamp(i2 % 3 === 0 ? TEX_WREATH.bellWarm : TEX_WREATH.bell, a2, RP - TP * 0.04, sz, D2(rnd() * 10 - 5)));
-    [
-      [58, 240, "giftRed"],
-      [-24, 236, "giftGreen"],
-      [-158, 232, "giftRed"],
-      [172, 228, "giftGold"],
-      [-64, 224, "giftGreen"],
-      [126, 216, "giftRed"],
-      [-104, 220, "giftGreen"],
-      [18, 212, "giftRed"],
-      [146, 206, "giftGold"],
-      [-186, 208, "giftGold"],
-      [-40, 200, "giftRed"],
-      [96, 196, "giftGreen"]
-    ].forEach(([a2, sz, k2]) => stamp(TEX_WREATH[k2], a2, RP - TP * 0.08, sz, D2(rnd() * 12 - 6)));
-    [140, 128, 122, 106, 74, 56, 42, 26, 12, -20, -32, -56, -78, -96, -120, -146, -172, 186, 208, -196].forEach((a2) => berries(a2, RP - TP * 0.02, 92));
-    for (let i2 = 0; i2 < 30; i2++) {
-      const a2 = i2 / 30 * TAU + (rnd() - 0.5) * 0.18;
-      const rr2 = RP + (rnd() - 0.5) * TP * 1.3;
-      const x2 = cx + Math.cos(a2) * rr2, y2 = cy + Math.sin(a2) * rr2;
-      const rad = 24 + rnd() * 14;
-      const lg2 = g2.createRadialGradient(x2, y2, 0, x2, y2, rad);
-      lg2.addColorStop(0, "rgba(255,255,250,1)");
-      lg2.addColorStop(0.1, "rgba(255,246,214,.96)");
-      lg2.addColorStop(0.34, "rgba(255,206,124,.34)");
-      lg2.addColorStop(1, "rgba(255,190,90,0)");
-      g2.fillStyle = lg2;
-      g2.beginPath();
-      g2.arc(x2, y2, rad, 0, TAU);
-      g2.fill();
+    {
+      const bow = new Group();
+      const petalGeo = new SphereGeometry(0.6, 18, 14);
+      const mkPetal = (sx) => {
+        const m2 = new Mesh(petalGeo, ribbonMat);
+        m2.scale.set(1.36, 0.62, 0.24);
+        m2.position.set(sx * 0.74, 0.02, 0);
+        m2.rotation.z = -sx * 0.36;
+        return m2;
+      };
+      const knot = new Mesh(new SphereGeometry(0.3, 16, 12), ribbonMat);
+      knot.scale.set(1, 1.06, 0.74);
+      const tailGeo = new BoxGeometry(0.34, 1.15, 0.14);
+      const mkTail = (sx) => {
+        const m2 = new Mesh(tailGeo, ribbonMat);
+        m2.position.set(sx * 0.34, -0.92, 0);
+        m2.rotation.z = -sx * 0.2;
+        return m2;
+      };
+      bow.add(mkPetal(-1), mkPetal(1), knot, mkTail(-1), mkTail(1));
+      bow.position.set(0, WREATH_R + 0.62, 1.3);
+      bow.scale.setScalar(1.2);
+      wreathGroup.add(bow);
     }
-    return c2;
+    {
+      const lightMat2 = new MeshBasicMaterial({
+        color: 16773312,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: AdditiveBlending
+      });
+      wreathParts.push(lightMat2);
+      const bulbGeo = new SphereGeometry(0.075, 8, 6);
+      const bulbs = new InstancedMesh(bulbGeo, lightMat2, 44);
+      for (let i2 = 0; i2 < 44; i2++) {
+        const deg = i2 / 44 * 360 + (rnd() - 0.5) * 8;
+        dummy.position.copy(ringPos(deg, (rnd() - 0.5) * 0.8, 0.7 + rnd() * 0.5));
+        dummy.quaternion.identity();
+        dummy.scale.setScalar(0.7 + rnd() * 0.9);
+        dummy.updateMatrix();
+        bulbs.setMatrixAt(i2, dummy.matrix);
+      }
+      bulbs.instanceMatrix.needsUpdate = true;
+      wreathGroup.add(bulbs);
+    }
   }
   function ensureWreathTexture() {
-    if (wreathTexBuilt) return;
-    wreathTexBuilt = true;
-    try {
-      const tex = new CanvasTexture(buildWreathCanvas());
-      tex.colorSpace = SRGBColorSpace;
-      tex.anisotropy = 8;
-      tex.minFilter = LinearMipmapLinearFilter;
-      wreathMat.map = tex;
-      wreathMat.needsUpdate = true;
-    } catch (e2) {
-      console.warn("\u82B1\u73AF\u8D34\u56FE\u751F\u6210\u5931\u8D25", e2);
-    }
+    buildWreath3D();
   }
   var snowGeo = new BufferGeometry();
   var snowState = [];
@@ -26168,7 +26698,8 @@ void main(){
     const a2 = rnd() * TAU;
     const r2 = heartRadius(a2);
     const k2 = edge ? 1 - Math.pow(rnd(), 2.6) * 0.34 : Math.sqrt(rnd());
-    return [Math.cos(a2) * r2 * k2 * HEART_XK, Math.sin(a2) * r2 * k2];
+    const bulge = Math.sqrt(Math.max(0, 1 - k2 * k2));
+    return [Math.cos(a2) * r2 * k2 * HEART_XK, Math.sin(a2) * r2 * k2, bulge];
   }
   function heartStarLayer(count, size, seed, edgeRatio, tint, zSpread) {
     const rnd = mulberry32(seed);
@@ -26179,7 +26710,8 @@ void main(){
       const p2 = heartAreaPoint(rnd, rnd() < edgeRatio);
       pos[i2 * 3] = p2[0] * HEART_K;
       pos[i2 * 3 + 1] = HEART_Y + (p2[1] - HEART_CY) * HEART_K;
-      pos[i2 * 3 + 2] = (rnd() - 0.5) * zSpread;
+      const depth = (rnd() * 2 - 1) * p2[2];
+      pos[i2 * 3 + 2] = depth * zSpread * 1.7;
       const b2 = 0.3 + Math.pow(rnd(), 2.2) * 1.05;
       col[i2 * 3] = base.r * b2;
       col[i2 * 3 + 1] = base.g * b2;
@@ -26469,10 +27001,11 @@ void main(){
       const r2 = surfRadius(t2) * 1.03;
       const wa2 = Math.PI * 0.5 - (15 + i2 * 330 / (N2 - 1)) * Math.PI / 180;
       const wr2 = WREATH_R + WREATH_T * (0.26 + (rnd() - 0.5) * 0.16);
+      const wz = Math.cos(i2 * 2.39996323) * 1.12;
       photoSlots.push({
         tree: new Vector3(Math.cos(a2) * r2, t2 * TREE_H, Math.sin(a2) * r2),
         scatter: new Vector3((rnd() - 0.5) * 40, 0.5 + rnd() * 18, 2 + rnd() * 9),
-        wreath: new Vector3(Math.cos(wa2) * wr2, WREATH_Y + Math.sin(wa2) * wr2, 1.25 + rnd() * 0.2),
+        wreath: new Vector3(Math.cos(wa2) * wr2, WREATH_Y + Math.sin(wa2) * wr2, wz),
         scale: 0.82 + rnd() * 0.3,
         scaleW: 1.22 + rnd() * 0.14,
         // 花环上的球径 ≈ 环带宽度的三分之一
@@ -26955,6 +27488,8 @@ void main(){
   if (ZDBG > 0) {
     zoomKT = zoomK = Math.min(1, ZDBG);
   }
+  var _rotDbg = (location.search.match(/[?&]rot=(-?[\d.]+)/) || [])[1];
+  var ROT_FIXED = _rotDbg !== void 0 ? parseFloat(_rotDbg) : null;
   function spanToZoom(span) {
     return Math.max(0, Math.min(1, (span - 0.2) / 0.42));
   }
@@ -27368,9 +27903,11 @@ void main(){
     if (gestureRot !== null) {
       state.userRot += (gestureRot - state.userRot) * 0.06;
     }
-    const targetRot = isWreath || isHeart ? Math.sin(elapsed * (isHeart ? 0.42 : 0.22)) * (isHeart ? 0.2 : 0.07) : state.userRot + Math.sin(elapsed * 0.16) * 0.045 + elapsed * 0.035 * state.spin;
-    world.rotation.y += (targetRot - world.rotation.y) * 0.06;
-    world.rotation.x += (-state.pointer.y * 0.03 - world.rotation.x) * 0.04;
+    const targetRot = isWreath ? Math.sin(elapsed * 0.26) * 0.17 + state.userRot * 0.45 : isHeart ? Math.sin(elapsed * 0.34) * 0.2 + state.userRot * 0.4 : state.userRot + Math.sin(elapsed * 0.16) * 0.045 + elapsed * 0.035 * state.spin;
+    if (ROT_FIXED !== null) world.rotation.y = ROT_FIXED;
+    else world.rotation.y += (targetRot - world.rotation.y) * 0.06;
+    const tiltWant = -state.pointer.y * 0.03 + (isWreath ? Math.sin(elapsed * 0.31) * 0.055 : 0) + (isHeart ? Math.sin(elapsed * 0.37) * 0.075 : 0);
+    world.rotation.x += (tiltWant - world.rotation.x) * 0.04;
     world.position.x += (-state.pointer.x * 0.22 - world.position.x) * 0.04;
     zoomK += (zoomKT - zoomK) * Math.min(1, dt2 * (zoomKT > zoomK ? 6.5 : 1.8));
     const heartZWant = state.mode === "heart" ? 1 : 0;
@@ -27483,14 +28020,19 @@ void main(){
     midGlow.material.opacity = 0.03 * treeK;
     const wreathWant = isWreath && state.morph > 0.62 ? 1 : 0;
     state.wreathK = (state.wreathK || 0) + (wreathWant - (state.wreathK || 0)) * Math.min(1, dt2 * 3);
-    if (state.wreathK > 0.02 && !wreathTexBuilt) ensureWreathTexture();
-    wreathMesh.visible = state.wreathK > 0.015;
+    if (state.wreathK > 0.02 && !wreathBuilt) ensureWreathTexture();
+    wreathGroup.visible = state.wreathK > 0.015;
     dustPoints.visible = !(isWreath && state.wreathK > 0.86);
-    if (wreathMesh.visible) {
-      wreathMat.opacity = Math.min(1, state.wreathK * 1.08);
-      wreathMesh.position.y = WREATH_Y + Math.sin(elapsed * 0.42) * 0.055;
+    if (wreathGroup.visible) {
+      const top = Math.min(1, state.wreathK * 1.08);
+      const bob = Math.sin(elapsed * 0.42) * 0.055;
       const sc2 = 0.975 + 0.025 * Math.min(1, state.wreathK);
-      wreathMesh.scale.set(sc2, sc2, 1);
+      wreathGroup.position.y = WREATH_Y + bob;
+      wreathGroup.scale.set(sc2, sc2, sc2);
+      for (let i2 = 0; i2 < wreathParts.length; i2++) {
+        const m2 = wreathParts[i2];
+        m2.opacity = top * (m2.blending === AdditiveBlending ? 0.9 : 1);
+      }
     }
     const photoMode = state.mode === "tree" ? "tree" : state.mode === "wreath" ? "wreath" : "scatter";
     const heartMode = state.mode === "heart";
@@ -27500,10 +28042,11 @@ void main(){
       if (heartMode) {
         const [hx, hy] = heartPointAt(i2 / pTotal);
         const pk = 0.94;
+        const hz = 0.34 + (i2 % 2 ? 1 : -1) * (0.44 + i2 % 3 * 0.09);
         tmpVec.set(
           hx * HEART_K * pk,
           HEART_Y + (hy - HEART_CY) * HEART_K * pk,
-          1.4 + i2 % 2 * 0.5
+          hz
         );
         tmpVec.y += Math.sin(elapsed * 0.5 + u2.slot.phase) * 0.16;
       } else {

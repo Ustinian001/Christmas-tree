@@ -1095,16 +1095,26 @@ const ornaments = [];
 /* 环体是画出来的：一层层松枝（主枝 + 两侧针叶），再叠霜白、受光、
    蝴蝶结、金铃、礼物、红果和暖灯。画完当贴图用，比粒子真实得多。 */
 
-const wreathMat = new THREE.MeshBasicMaterial({
-  transparent: true, opacity: 0, depthWrite: false, depthTest: false
-});
-const wreathMesh = new THREE.Mesh(new THREE.PlaneGeometry(WR_PLANE, WR_PLANE), wreathMat);
-wreathMesh.position.set(0, WREATH_Y, 0.8);
-wreathMesh.renderOrder = 6;
-wreathMesh.visible = false;
-world.add(wreathMesh);
+/* ===================== 真正 3D 建模的圣诞花环 =====================
+   整只花环由几何体搭成：上千根立体松针沿圆环密布（正面蓬松、侧面有厚度），
+   红果 / 金铃 / 礼物 / 顶部蝴蝶结都是 3D 物件，受真实灯光产生明暗。
+   全部用 InstancedMesh / 合并几何，draw call 很少，不会卡。 */
+const wreathGroup = new THREE.Group();
+wreathGroup.position.set(0, WREATH_Y, 0);
+wreathGroup.visible = false;
+world.add(wreathGroup);
 
-let wreathTexBuilt = false;
+// 花环专用灯光：加到 world，随花环一起摆但不受相框等自发光材质影响
+// （场景里其余全是 Basic/Sprite/Shader 自发光材质，不吃光照）。
+const wreathAmb = new THREE.AmbientLight(0xb9c7a6, 1.9);
+const wreathKey = new THREE.DirectionalLight(0xfff2dc, 2.6);
+wreathKey.position.set(-9, 12, 15);
+const wreathFill = new THREE.DirectionalLight(0x9fc0e0, 1.1);
+wreathFill.position.set(8, -5, -10);
+wreathGroup.add(wreathAmb, wreathKey, wreathFill);
+
+let wreathBuilt = false;
+let wreathParts = [];   // 需要在淡入时统一设透明度的材质
 
 /* 一只缎面蝴蝶结：两个花瓣形的环 + 两条垂下的飘带 + 中间的结 */
 function drawRibbonBow(g, x, y, w, rot = 0) {
@@ -1415,19 +1425,227 @@ function buildWreathCanvas() {
   return c;
 }
 
-function ensureWreathTexture() {
-  if (wreathTexBuilt) return;
-  wreathTexBuilt = true;
-  try {
-    const tex = new THREE.CanvasTexture(buildWreathCanvas());
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    wreathMat.map = tex;
-    wreathMat.needsUpdate = true;
-  } catch (e) {
-    console.warn('花环贴图生成失败', e);
+/* ===================== 构建 3D 花环几何体 =====================
+   只在首次进入花环形态时构建一次，之后复用。所有网格收进 wreathGroup。 */
+function buildWreath3D() {
+  if (wreathBuilt) return;
+  wreathBuilt = true;
+  const rnd = mulberry32(12252024);
+  const dummy = new THREE.Object3D();
+
+  // ---- 1. 暗绿环芯：一根压扁的 Torus，填住针叶之间的空隙，避免看穿 ----
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: 0x1c4a26, roughness: 0.95, metalness: 0.0,
+    emissive: 0x0d2413, emissiveIntensity: 0.7,
+    transparent: true, opacity: 0, depthWrite: true
+  });
+  const coreGeo = new THREE.TorusGeometry(WREATH_R, WREATH_T * 0.78, 16, 160);
+  {
+    const pa = coreGeo.attributes.position;
+    for (let i = 0; i < pa.count; i++) pa.setZ(i, pa.getZ(i) * 0.78); // z 半轴≈0.98，环体有厚度
+    pa.needsUpdate = true;
   }
+  const core = new THREE.Mesh(coreGeo, coreMat);
+  core.renderOrder = 6;
+  wreathGroup.add(core);
+  wreathParts.push(coreMat);
+
+  // ---- 2. 立体松针：短、粗、密、微微下垂，像蓬松松枝而不是向外炸开的荆棘 ----
+  // 每根针 = 一个三棱锥，底面在根部、尖端朝 +Y，方便用四元数摆向。
+  const NEEDLES = 26000;
+  const needleGeo = new THREE.ConeGeometry(0.085, 0.5, 3, 1);
+  needleGeo.translate(0, 0.25, 0);              // 根部归零，尖端朝 +y
+  const needleMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.86, metalness: 0.0,
+    emissive: 0x16351d, emissiveIntensity: 0.85,   // 兜底补光，暗处也不会发黑
+    transparent: true, opacity: 0, depthWrite: true, vertexColors: true
+  });
+  const needles = new THREE.InstancedMesh(needleGeo, needleMat, NEEDLES);
+  needles.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+  const up = new THREE.Vector3(0, 1, 0);
+  const dir = new THREE.Vector3();
+  const col = new THREE.Color();
+  for (let i = 0; i < NEEDLES; i++) {
+    const a = rnd() * TAU;                        // 绕环角度
+    const phi = rnd() * TAU;                       // 管截面角
+    const rad = Math.pow(rnd(), 0.42);             // 截面内偏移（偏外缘，蓬松）
+    const rOff = Math.cos(phi) * rad * WREATH_T;
+    const zOff = Math.sin(phi) * rad * 1.12;       // z 半厚≈1.12，侧看有体积
+    const rr = WREATH_R + rOff;
+    dummy.position.set(Math.cos(a) * rr, Math.sin(a) * rr, zOff);
+    // 针朝向：以截面法线为主，抖动收敛（别乱炸），并整体微微下垂
+    dir.set(Math.cos(a) * Math.cos(phi), Math.sin(a) * Math.cos(phi), Math.sin(phi) * 1.15);
+    dir.x += (rnd() - 0.5) * 0.42;
+    dir.y += (rnd() - 0.5) * 0.42 - 0.22;          // 下垂：松枝的针是往下垂的
+    dir.z += (rnd() - 0.5) * 0.6;
+    dir.normalize();
+    dummy.quaternion.setFromUnitVectors(up, dir);
+    // 短针：实际长度约 0.28~0.70（之前最长到 1.4，才会像荆棘）
+    dummy.scale.set(0.8 + rnd() * 0.5, 0.55 + rnd() * 0.85, 0.8 + rnd() * 0.5);
+    dummy.updateMatrix();
+    needles.setMatrixAt(i, dummy.matrix);
+    // 颜色：常绿→亮绿，少量霜白针尖；整体比之前亮一档
+    const lit = 0.5 + 0.5 * Math.cos(a + Math.PI * 0.75);
+    const h = 0.27 + rnd() * 0.10;               // 绿到黄绿
+    const s = 0.42 + rnd() * 0.30;
+    const l = 0.28 + lit * 0.22 + rnd() * 0.14;
+    col.setHSL(h, s, Math.min(0.74, l));
+    if (rnd() < 0.08) col.setHSL(0.20, 0.10, 0.70 + rnd() * 0.20); // 霜白针尖
+    needles.setColorAt(i, col);
+  }
+  needles.instanceMatrix.needsUpdate = true;
+  if (needles.instanceColor) needles.instanceColor.needsUpdate = true;
+  needles.frustumCulled = false;
+  needles.renderOrder = 7;
+  wreathGroup.add(needles);
+  wreathParts.push(needleMat);
+
+  // ---- 3. 立体挂饰 ----
+  const metalMat = new THREE.MeshStandardMaterial({
+    color: 0xf0c14e, roughness: 0.24, metalness: 0.86,
+    emissive: 0x3a2808, emissiveIntensity: 0.35,
+    transparent: true, opacity: 0, depthWrite: true
+  });
+  const berryMat = new THREE.MeshStandardMaterial({
+    color: 0xe0392e, roughness: 0.3, metalness: 0.08,
+    emissive: 0x320604, emissiveIntensity: 0.45,
+    transparent: true, opacity: 0, depthWrite: true
+  });
+  const ribbonMat = new THREE.MeshStandardMaterial({
+    color: 0xd8323c, roughness: 0.36, metalness: 0.18,
+    emissive: 0x2a0508, emissiveIntensity: 0.5,
+    transparent: true, opacity: 0, depthWrite: true
+  });
+  const giftMats = [0xb5241e, 0x1f6b3e, 0xc79a3a].map(c => new THREE.MeshStandardMaterial({
+    color: c, roughness: 0.5, metalness: 0.05,
+    transparent: true, opacity: 0, depthWrite: true
+  }));
+  wreathParts.push(metalMat, berryMat, ribbonMat, ...giftMats);
+
+  const ringPos = (deg, radOff = 0, z = 0) => {
+    const a = deg * Math.PI / 180;
+    return new THREE.Vector3(Math.cos(a) * (WREATH_R + radOff), Math.sin(a) * (WREATH_R + radOff), z);
+  };
+
+  // 红果：一串串红色小球（每串 3~4 颗），推到环的外表面，才不会被松针埋掉
+  {
+    const berryGeo = new THREE.SphereGeometry(0.24, 12, 9);
+    const clusters = 20, per = 3, total = clusters * per;
+    const berries = new THREE.InstancedMesh(berryGeo, berryMat, total);
+    let k = 0;
+    for (let c = 0; c < clusters; c++) {
+      const deg = (c / clusters) * 360 + (rnd() - 0.5) * 9;
+      const z = 0.74 + (rnd() - 0.5) * 0.55;   // 贴在环体前表面，不被松针埋掉
+      for (let j = 0; j < per; j++) {
+        const p = ringPos(deg + (j - 1) * 2.1, 0.86 + (rnd() - 0.5) * 0.34, z + (rnd() - 0.5) * 0.42);
+        dummy.position.copy(p);
+        dummy.quaternion.identity();
+        dummy.scale.setScalar(0.86 + rnd() * 0.42);
+        dummy.updateMatrix();
+        berries.setMatrixAt(k++, dummy.matrix);
+      }
+    }
+    berries.instanceMatrix.needsUpdate = true;
+    berries.frustumCulled = false;
+    berries.renderOrder = 8;
+    wreathGroup.add(berries);
+  }
+
+  // 金铃：球体 + 底部小开口锥，挂环内侧
+  {
+    const bellGeo = new THREE.SphereGeometry(0.3, 14, 10);
+    const slotGeo = new THREE.ConeGeometry(0.15, 0.2, 10);
+    const bells = new THREE.InstancedMesh(bellGeo, metalMat, 12);
+    const slots = new THREE.InstancedMesh(slotGeo, metalMat, 12);
+    for (let i = 0; i < 12; i++) {
+      const deg = (i / 12) * 360 + (rnd() - 0.5) * 12;
+      const p = ringPos(deg, 0.92, 0.84 + (rnd() - 0.5) * 0.4);
+      dummy.position.copy(p);
+      dummy.quaternion.identity();
+      dummy.scale.set(1, 1.05, 1);
+      dummy.updateMatrix();
+      bells.setMatrixAt(i, dummy.matrix);
+      dummy.position.y -= 0.26;
+      dummy.rotation.set(Math.PI, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      slots.setMatrixAt(i, dummy.matrix);
+      dummy.rotation.set(0, 0, 0);
+    }
+    bells.instanceMatrix.needsUpdate = true;
+    slots.instanceMatrix.needsUpdate = true;
+    wreathGroup.add(bells, slots);
+  }
+
+  // 礼物盒：立方体 + 十字丝带（用金属/红色细条），散布环内
+  {
+    const degs = [58, -24, -158, 172, -64, 126, -104, 18, 146, -186, -40, 96];
+    const boxGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
+    const bandGeo = new THREE.BoxGeometry(0.86, 0.16, 0.86);
+    const band2Geo = new THREE.BoxGeometry(0.16, 0.86, 0.86);
+    degs.forEach((deg, i) => {
+      const p = ringPos(deg, 0.34, 0.64 + (rnd() - 0.5) * 0.5);
+      const mk = (geo, mat) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(p);
+        m.rotation.z = (rnd() - 0.5) * 0.5;
+        return m;
+      };
+      const gift = mk(boxGeo, giftMats[i % giftMats.length]);
+      wreathGroup.add(gift, mk(bandGeo, metalMat), mk(band2Geo, metalMat));
+    });
+  }
+
+  // 顶部大蝴蝶结：两片实心缎面瓣 + 中间结 + 两条飘带，立在环的最上方
+  {
+    const bow = new THREE.Group();
+    const petalGeo = new THREE.SphereGeometry(0.6, 18, 14);
+    const mkPetal = (sx) => {
+      const m = new THREE.Mesh(petalGeo, ribbonMat);
+      m.scale.set(1.36, 0.62, 0.24);          // 压扁成缎带翼，不是圆球
+      m.position.set(sx * 0.74, 0.02, 0);
+      m.rotation.z = -sx * 0.36;              // 向外张开
+      return m;
+    };
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), ribbonMat);
+    knot.scale.set(1, 1.06, 0.74);
+    const tailGeo = new THREE.BoxGeometry(0.34, 1.15, 0.14);
+    const mkTail = (sx) => {
+      const m = new THREE.Mesh(tailGeo, ribbonMat);
+      m.position.set(sx * 0.34, -0.92, 0);
+      m.rotation.z = -sx * 0.2;
+      return m;
+    };
+    bow.add(mkPetal(-1), mkPetal(1), knot, mkTail(-1), mkTail(1));
+    bow.position.set(0, WREATH_R + 0.62, 1.3);
+    bow.scale.setScalar(1.2);
+    wreathGroup.add(bow);
+  }
+
+  // 暖灯：贴环的点光球，会吃到 bloom
+  {
+    const lightMat = new THREE.MeshBasicMaterial({
+      color: 0xfff0c0, transparent: true, opacity: 0, depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    wreathParts.push(lightMat);
+    const bulbGeo = new THREE.SphereGeometry(0.075, 8, 6);
+    const bulbs = new THREE.InstancedMesh(bulbGeo, lightMat, 44);
+    for (let i = 0; i < 44; i++) {
+      const deg = (i / 44) * 360 + (rnd() - 0.5) * 8;
+      dummy.position.copy(ringPos(deg, (rnd() - 0.5) * 0.8, 0.7 + rnd() * 0.5));
+      dummy.quaternion.identity();
+      dummy.scale.setScalar(0.7 + rnd() * 0.9);
+      dummy.updateMatrix();
+      bulbs.setMatrixAt(i, dummy.matrix);
+    }
+    bulbs.instanceMatrix.needsUpdate = true;
+    wreathGroup.add(bulbs);
+  }
+}
+
+function ensureWreathTexture() {
+  buildWreath3D();
 }
 
 /* ---------------------------- 漂浮星尘 ---------------------------- */
@@ -1582,12 +1800,14 @@ world.add(heartGlow);
    压在心口和轮廓上。圆点粒子（dust）只当底噪，撑不起「星光汇聚」的质感，
    所以单独铺一层用 TEX_SPARK 的点精灵。 */
 
-/* 在心形里取一点：edge=1 时贴着轮廓，edge=0 时按面积均匀撒内部 */
+/* 在心形里取一点：edge=1 时贴着轮廓，edge=0 时按面积均匀撒内部。
+   第三项是深度系数（中心 1、边缘 0），用来把星层温和鼓成立体心体。 */
 function heartAreaPoint(rnd, edge) {
   const a = rnd() * TAU;
   const r = heartRadius(a);
   const k = edge ? 1 - Math.pow(rnd(), 2.6) * 0.34 : Math.sqrt(rnd());
-  return [Math.cos(a) * r * k * HEART_XK, Math.sin(a) * r * k];
+  const bulge = Math.sqrt(Math.max(0, 1 - k * k));
+  return [Math.cos(a) * r * k * HEART_XK, Math.sin(a) * r * k, bulge];
 }
 
 /* 一层星芒点精灵 ------------------------------------------------------------------
@@ -1602,8 +1822,12 @@ function heartStarLayer(count, size, seed, edgeRatio, tint, zSpread) {
     const p = heartAreaPoint(rnd, rnd() < edgeRatio);
     pos[i * 3] = p[0] * HEART_K;
     pos[i * 3 + 1] = HEART_Y + (p[1] - HEART_CY) * HEART_K;
-    pos[i * 3 + 2] = (rnd() - 0.5) * zSpread;
-    // 亮度做成长尾分布：多数是暗星，少数几颗很亮
+    // 立体心体：星点铺满一个有厚度的 3D 心形实体（中心厚、边缘薄）。
+    // z 用球冠剖面 sqrt(1-k²) 撑开，侧看是一枚饱满的心而不是一条星光柱。
+    // 正面轮廓由边缘薄层勾出，亮度分布不变，所以正面观感和原版一致。
+    const depth = (rnd() * 2 - 1) * p[2];
+    pos[i * 3 + 2] = depth * zSpread * 1.7;
+    // 亮度做成长尾分布：多数是暗星，少数几颗很亮（保持原版数值，不整体提亮）
     const b = 0.30 + Math.pow(rnd(), 2.2) * 1.05;
     col[i * 3] = base.r * b;
     col[i * 3 + 1] = base.g * b;
@@ -1872,10 +2096,12 @@ const photoSlots = [];
     // 花环：从 12 点开始顺时针均匀嵌在环带上
     const wa = Math.PI * 0.5 - (15 + i * 330 / (N - 1)) * Math.PI / 180;
     const wr = WREATH_R + WREATH_T * (0.26 + (rnd() - 0.5) * 0.16);
+    // 球沿环体截面「前后」交替分布：不再是全挤在正面一层，侧看才有一圈立体感
+    const wz = Math.cos(i * 2.39996323) * 1.12;
     photoSlots.push({
       tree: new THREE.Vector3(Math.cos(a) * r, t * TREE_H, Math.sin(a) * r),
       scatter: new THREE.Vector3((rnd() - 0.5) * 40, 0.5 + rnd() * 18, 2 + rnd() * 9),
-      wreath: new THREE.Vector3(Math.cos(wa) * wr, WREATH_Y + Math.sin(wa) * wr, 1.25 + rnd() * 0.2),
+      wreath: new THREE.Vector3(Math.cos(wa) * wr, WREATH_Y + Math.sin(wa) * wr, wz),
       scale: 0.82 + rnd() * 0.3,
       scaleW: 1.22 + rnd() * 0.14,     // 花环上的球径 ≈ 环带宽度的三分之一
       phase: rnd() * TAU
@@ -2380,6 +2606,9 @@ let zoomTwoFrames = 0;
 const HIDE = new Set(((location.search.match(/[?&]hide=([a-z,]+)/) || [])[1] || '').split(',').filter(Boolean));
 const ZDBG = parseFloat((location.search.match(/[?&]zoom=([\d.]+)/) || [])[1] || '');
 if (ZDBG > 0) { zoomKT = zoomK = Math.min(1, ZDBG); }
+// 调试用：?rot=1.4 强制把场景绕 Y 轴转到指定角度，方便检查侧面（正常打开不会触发）
+const _rotDbg = (location.search.match(/[?&]rot=(-?[\d.]+)/) || [])[1];
+const ROT_FIXED = _rotDbg !== undefined ? parseFloat(_rotDbg) : null;
 
 /* 两掌距离 → 放大量。0.20 是刚拉开，0.62 就推满 */
 function spanToZoom(span) {
@@ -2835,12 +3064,20 @@ function animate() {
   if (gestureRot !== null) {
     state.userRot += (gestureRot - state.userRot) * 0.06;
   }
-  const targetRot = (isWreath || isHeart)
-    ? Math.sin(elapsed * (isHeart ? 0.42 : 0.22)) * (isHeart ? 0.2 : 0.07)   // 扁平物件，始终面向镜头
-    : state.userRot + Math.sin(elapsed * 0.16) * 0.045 + elapsed * 0.035 * state.spin;
-  world.rotation.y += (targetRot - world.rotation.y) * 0.06;
-  // 鼠标视差：幅度很小，只是让画面有点「立体」，不能大到像在漂
-  world.rotation.x += ((-state.pointer.y * 0.03) - world.rotation.x) * 0.04;
+  // 立体物件：小幅转动 + 轻微俯仰，露出前后厚度；正面仍大致对着镜头，不晃。
+  const targetRot = isWreath
+    ? Math.sin(elapsed * 0.26) * 0.17 + state.userRot * 0.45
+    : isHeart
+      ? Math.sin(elapsed * 0.34) * 0.20 + state.userRot * 0.4
+      : state.userRot + Math.sin(elapsed * 0.16) * 0.045 + elapsed * 0.035 * state.spin;
+  if (ROT_FIXED !== null) world.rotation.y = ROT_FIXED;
+  else world.rotation.y += (targetRot - world.rotation.y) * 0.06;
+  // 鼠标视差：幅度很小，只是让画面有点「立体」，不能大到像在漂。
+  // 花环/爱心额外加缓慢俯仰，转动时能看到背后那两层的厚度。
+  const tiltWant = -state.pointer.y * 0.03
+    + (isWreath ? Math.sin(elapsed * 0.31) * 0.055 : 0)
+    + (isHeart ? Math.sin(elapsed * 0.37) * 0.075 : 0);
+  world.rotation.x += (tiltWant - world.rotation.x) * 0.04;
   world.position.x += ((-state.pointer.x * 0.22) - world.position.x) * 0.04;
 
   // 双手拉开 → 镜头推近，整片星光被放大。
@@ -2988,18 +3225,24 @@ function animate() {
   baseGlow.material.opacity = 0.04 * treeK;
   midGlow.material.opacity = 0.03 * treeK;
 
-  // 花环：粒子先飞成一圈，贴图随后接管
+  // 花环：粒子先飞成一圈，3D 几何花环随后接管
   const wreathWant = (isWreath && state.morph > 0.62) ? 1 : 0;
   state.wreathK = (state.wreathK || 0) + (wreathWant - (state.wreathK || 0)) * Math.min(1, dt * 3.0);
-  if (state.wreathK > 0.02 && !wreathTexBuilt) ensureWreathTexture();
-  wreathMesh.visible = state.wreathK > 0.015;
-  // 贴图完全接管后就不再画粒子，否则会在松枝上留下暗点
+  if (state.wreathK > 0.02 && !wreathBuilt) ensureWreathTexture();
+  wreathGroup.visible = state.wreathK > 0.015;
+  // 几何体接管后就不再画粒子，否则会在松枝上留下暗点
   dustPoints.visible = !(isWreath && state.wreathK > 0.86);
-  if (wreathMesh.visible) {
-    wreathMat.opacity = Math.min(1, state.wreathK * 1.08);
-    wreathMesh.position.y = WREATH_Y + Math.sin(elapsed * 0.42) * 0.055;
+  if (wreathGroup.visible) {
+    const top = Math.min(1, state.wreathK * 1.08);
+    const bob = Math.sin(elapsed * 0.42) * 0.055;
     const sc = 0.975 + 0.025 * Math.min(1, state.wreathK);
-    wreathMesh.scale.set(sc, sc, 1);
+    wreathGroup.position.y = WREATH_Y + bob;  // 子物体以环心为原点，group 抬到 WREATH_Y
+    wreathGroup.scale.set(sc, sc, sc);
+    // 所有材质统一淡入；暖灯单独给更高亮度（吃 bloom）
+    for (let i = 0; i < wreathParts.length; i++) {
+      const m = wreathParts[i];
+      m.opacity = top * (m.blending === THREE.AdditiveBlending ? 0.9 : 1.0);
+    }
   }
 
   // 照片位置
@@ -3013,10 +3256,13 @@ function animate() {
       const [hx, hy] = heartPointAt(i / pTotal);
       // 之前按 1.03 排在轮廓外侧，加上球本身半径，左下 / 右下会明显鼓出去
       const pk = 0.94;
+      // 同样前后交替：侧看是一圈有厚度的轮廓，而不是一条竖线
+      // 幅度收小 + 整体前移，避免透视投影把球推出心形轮廓
+      const hz = 0.34 + (i % 2 ? 1 : -1) * (0.44 + (i % 3) * 0.09);
       tmpVec.set(
         hx * HEART_K * pk,
         HEART_Y + (hy - HEART_CY) * HEART_K * pk,
-        1.4 + (i % 2) * 0.5
+        hz
       );
       tmpVec.y += Math.sin(elapsed * 0.5 + u.slot.phase) * 0.16;
     } else {
