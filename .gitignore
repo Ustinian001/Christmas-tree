@@ -21,3 +21,6 @@ _fin*.png
 _h*.png
 _ua*.png
 serve.ps1
+
+# 本地验收截图
+.shots/

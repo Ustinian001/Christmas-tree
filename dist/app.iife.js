@@ -784,17 +784,17 @@
       return this;
     }
     transpose() {
-      let tmp2;
+      let tmp;
       const m2 = this.elements;
-      tmp2 = m2[1];
+      tmp = m2[1];
       m2[1] = m2[3];
-      m2[3] = tmp2;
-      tmp2 = m2[2];
+      m2[3] = tmp;
+      tmp = m2[2];
       m2[2] = m2[6];
-      m2[6] = tmp2;
-      tmp2 = m2[5];
+      m2[6] = tmp;
+      tmp = m2[5];
       m2[5] = m2[7];
-      m2[7] = tmp2;
+      m2[7] = tmp;
       return this;
     }
     getNormalMatrix(matrix4) {
@@ -3650,25 +3650,25 @@
     }
     transpose() {
       const te2 = this.elements;
-      let tmp2;
-      tmp2 = te2[1];
+      let tmp;
+      tmp = te2[1];
       te2[1] = te2[4];
-      te2[4] = tmp2;
-      tmp2 = te2[2];
+      te2[4] = tmp;
+      tmp = te2[2];
       te2[2] = te2[8];
-      te2[8] = tmp2;
-      tmp2 = te2[6];
+      te2[8] = tmp;
+      tmp = te2[6];
       te2[6] = te2[9];
-      te2[9] = tmp2;
-      tmp2 = te2[3];
+      te2[9] = tmp;
+      tmp = te2[3];
       te2[3] = te2[12];
-      te2[12] = tmp2;
-      tmp2 = te2[7];
+      te2[12] = tmp;
+      tmp = te2[7];
       te2[7] = te2[13];
-      te2[13] = tmp2;
-      tmp2 = te2[11];
+      te2[13] = tmp;
+      tmp = te2[11];
       te2[11] = te2[14];
-      te2[14] = tmp2;
+      te2[14] = tmp;
       return this;
     }
     setPosition(x2, y2, z2) {
@@ -6393,20 +6393,20 @@
           );
         }
       }
-      const tmp2 = new Vector3(), tmp22 = new Vector3();
+      const tmp = new Vector3(), tmp2 = new Vector3();
       const n2 = new Vector3(), n22 = new Vector3();
       function handleVertex(v2) {
         n2.fromArray(normals, v2 * 3);
         n22.copy(n2);
         const t2 = tan1[v2];
-        tmp2.copy(t2);
-        tmp2.sub(n2.multiplyScalar(n2.dot(t2))).normalize();
-        tmp22.crossVectors(n22, t2);
-        const test = tmp22.dot(tan2[v2]);
+        tmp.copy(t2);
+        tmp.sub(n2.multiplyScalar(n2.dot(t2))).normalize();
+        tmp2.crossVectors(n22, t2);
+        const test = tmp2.dot(tan2[v2]);
         const w2 = test < 0 ? -1 : 1;
-        tangents[v2 * 4] = tmp2.x;
-        tangents[v2 * 4 + 1] = tmp2.y;
-        tangents[v2 * 4 + 2] = tmp2.z;
+        tangents[v2 * 4] = tmp.x;
+        tangents[v2 * 4 + 1] = tmp.y;
+        tangents[v2 * 4 + 2] = tmp.z;
         tangents[v2 * 4 + 3] = w2;
       }
       for (let i2 = 0, il = groups.length; i2 < il; ++i2) {
@@ -6995,9 +6995,9 @@
   function mergeUniforms(uniforms) {
     const merged = {};
     for (let u2 = 0; u2 < uniforms.length; u2++) {
-      const tmp2 = cloneUniforms(uniforms[u2]);
-      for (const p2 in tmp2) {
-        merged[p2] = tmp2[p2];
+      const tmp = cloneUniforms(uniforms[u2]);
+      for (const p2 in tmp) {
+        merged[p2] = tmp[p2];
       }
     }
     return merged;
@@ -18469,790 +18469,6 @@
       this.needsUpdate = true;
     }
   };
-  var Curve = class {
-    constructor() {
-      this.type = "Curve";
-      this.arcLengthDivisions = 200;
-    }
-    // Virtual base class method to overwrite and implement in subclasses
-    //	- t [0 .. 1]
-    getPoint() {
-      console.warn("THREE.Curve: .getPoint() not implemented.");
-      return null;
-    }
-    // Get point at relative position in curve according to arc length
-    // - u [0 .. 1]
-    getPointAt(u2, optionalTarget) {
-      const t2 = this.getUtoTmapping(u2);
-      return this.getPoint(t2, optionalTarget);
-    }
-    // Get sequence of points using getPoint( t )
-    getPoints(divisions = 5) {
-      const points = [];
-      for (let d2 = 0; d2 <= divisions; d2++) {
-        points.push(this.getPoint(d2 / divisions));
-      }
-      return points;
-    }
-    // Get sequence of points using getPointAt( u )
-    getSpacedPoints(divisions = 5) {
-      const points = [];
-      for (let d2 = 0; d2 <= divisions; d2++) {
-        points.push(this.getPointAt(d2 / divisions));
-      }
-      return points;
-    }
-    // Get total curve arc length
-    getLength() {
-      const lengths = this.getLengths();
-      return lengths[lengths.length - 1];
-    }
-    // Get list of cumulative segment lengths
-    getLengths(divisions = this.arcLengthDivisions) {
-      if (this.cacheArcLengths && this.cacheArcLengths.length === divisions + 1 && !this.needsUpdate) {
-        return this.cacheArcLengths;
-      }
-      this.needsUpdate = false;
-      const cache = [];
-      let current, last = this.getPoint(0);
-      let sum = 0;
-      cache.push(0);
-      for (let p2 = 1; p2 <= divisions; p2++) {
-        current = this.getPoint(p2 / divisions);
-        sum += current.distanceTo(last);
-        cache.push(sum);
-        last = current;
-      }
-      this.cacheArcLengths = cache;
-      return cache;
-    }
-    updateArcLengths() {
-      this.needsUpdate = true;
-      this.getLengths();
-    }
-    // Given u ( 0 .. 1 ), get a t to find p. This gives you points which are equidistant
-    getUtoTmapping(u2, distance) {
-      const arcLengths = this.getLengths();
-      let i2 = 0;
-      const il = arcLengths.length;
-      let targetArcLength;
-      if (distance) {
-        targetArcLength = distance;
-      } else {
-        targetArcLength = u2 * arcLengths[il - 1];
-      }
-      let low = 0, high = il - 1, comparison;
-      while (low <= high) {
-        i2 = Math.floor(low + (high - low) / 2);
-        comparison = arcLengths[i2] - targetArcLength;
-        if (comparison < 0) {
-          low = i2 + 1;
-        } else if (comparison > 0) {
-          high = i2 - 1;
-        } else {
-          high = i2;
-          break;
-        }
-      }
-      i2 = high;
-      if (arcLengths[i2] === targetArcLength) {
-        return i2 / (il - 1);
-      }
-      const lengthBefore = arcLengths[i2];
-      const lengthAfter = arcLengths[i2 + 1];
-      const segmentLength = lengthAfter - lengthBefore;
-      const segmentFraction = (targetArcLength - lengthBefore) / segmentLength;
-      const t2 = (i2 + segmentFraction) / (il - 1);
-      return t2;
-    }
-    // Returns a unit vector tangent at t
-    // In case any sub curve does not implement its tangent derivation,
-    // 2 points a small delta apart will be used to find its gradient
-    // which seems to give a reasonable approximation
-    getTangent(t2, optionalTarget) {
-      const delta = 1e-4;
-      let t1 = t2 - delta;
-      let t22 = t2 + delta;
-      if (t1 < 0) t1 = 0;
-      if (t22 > 1) t22 = 1;
-      const pt1 = this.getPoint(t1);
-      const pt2 = this.getPoint(t22);
-      const tangent = optionalTarget || (pt1.isVector2 ? new Vector2() : new Vector3());
-      tangent.copy(pt2).sub(pt1).normalize();
-      return tangent;
-    }
-    getTangentAt(u2, optionalTarget) {
-      const t2 = this.getUtoTmapping(u2);
-      return this.getTangent(t2, optionalTarget);
-    }
-    computeFrenetFrames(segments, closed) {
-      const normal = new Vector3();
-      const tangents = [];
-      const normals = [];
-      const binormals = [];
-      const vec = new Vector3();
-      const mat = new Matrix4();
-      for (let i2 = 0; i2 <= segments; i2++) {
-        const u2 = i2 / segments;
-        tangents[i2] = this.getTangentAt(u2, new Vector3());
-      }
-      normals[0] = new Vector3();
-      binormals[0] = new Vector3();
-      let min = Number.MAX_VALUE;
-      const tx = Math.abs(tangents[0].x);
-      const ty = Math.abs(tangents[0].y);
-      const tz = Math.abs(tangents[0].z);
-      if (tx <= min) {
-        min = tx;
-        normal.set(1, 0, 0);
-      }
-      if (ty <= min) {
-        min = ty;
-        normal.set(0, 1, 0);
-      }
-      if (tz <= min) {
-        normal.set(0, 0, 1);
-      }
-      vec.crossVectors(tangents[0], normal).normalize();
-      normals[0].crossVectors(tangents[0], vec);
-      binormals[0].crossVectors(tangents[0], normals[0]);
-      for (let i2 = 1; i2 <= segments; i2++) {
-        normals[i2] = normals[i2 - 1].clone();
-        binormals[i2] = binormals[i2 - 1].clone();
-        vec.crossVectors(tangents[i2 - 1], tangents[i2]);
-        if (vec.length() > Number.EPSILON) {
-          vec.normalize();
-          const theta = Math.acos(clamp(tangents[i2 - 1].dot(tangents[i2]), -1, 1));
-          normals[i2].applyMatrix4(mat.makeRotationAxis(vec, theta));
-        }
-        binormals[i2].crossVectors(tangents[i2], normals[i2]);
-      }
-      if (closed === true) {
-        let theta = Math.acos(clamp(normals[0].dot(normals[segments]), -1, 1));
-        theta /= segments;
-        if (tangents[0].dot(vec.crossVectors(normals[0], normals[segments])) > 0) {
-          theta = -theta;
-        }
-        for (let i2 = 1; i2 <= segments; i2++) {
-          normals[i2].applyMatrix4(mat.makeRotationAxis(tangents[i2], theta * i2));
-          binormals[i2].crossVectors(tangents[i2], normals[i2]);
-        }
-      }
-      return {
-        tangents,
-        normals,
-        binormals
-      };
-    }
-    clone() {
-      return new this.constructor().copy(this);
-    }
-    copy(source) {
-      this.arcLengthDivisions = source.arcLengthDivisions;
-      return this;
-    }
-    toJSON() {
-      const data = {
-        metadata: {
-          version: 4.6,
-          type: "Curve",
-          generator: "Curve.toJSON"
-        }
-      };
-      data.arcLengthDivisions = this.arcLengthDivisions;
-      data.type = this.type;
-      return data;
-    }
-    fromJSON(json) {
-      this.arcLengthDivisions = json.arcLengthDivisions;
-      return this;
-    }
-  };
-  var EllipseCurve = class extends Curve {
-    constructor(aX = 0, aY = 0, xRadius = 1, yRadius = 1, aStartAngle = 0, aEndAngle = Math.PI * 2, aClockwise = false, aRotation = 0) {
-      super();
-      this.isEllipseCurve = true;
-      this.type = "EllipseCurve";
-      this.aX = aX;
-      this.aY = aY;
-      this.xRadius = xRadius;
-      this.yRadius = yRadius;
-      this.aStartAngle = aStartAngle;
-      this.aEndAngle = aEndAngle;
-      this.aClockwise = aClockwise;
-      this.aRotation = aRotation;
-    }
-    getPoint(t2, optionalTarget) {
-      const point = optionalTarget || new Vector2();
-      const twoPi = Math.PI * 2;
-      let deltaAngle = this.aEndAngle - this.aStartAngle;
-      const samePoints = Math.abs(deltaAngle) < Number.EPSILON;
-      while (deltaAngle < 0) deltaAngle += twoPi;
-      while (deltaAngle > twoPi) deltaAngle -= twoPi;
-      if (deltaAngle < Number.EPSILON) {
-        if (samePoints) {
-          deltaAngle = 0;
-        } else {
-          deltaAngle = twoPi;
-        }
-      }
-      if (this.aClockwise === true && !samePoints) {
-        if (deltaAngle === twoPi) {
-          deltaAngle = -twoPi;
-        } else {
-          deltaAngle = deltaAngle - twoPi;
-        }
-      }
-      const angle = this.aStartAngle + t2 * deltaAngle;
-      let x2 = this.aX + this.xRadius * Math.cos(angle);
-      let y2 = this.aY + this.yRadius * Math.sin(angle);
-      if (this.aRotation !== 0) {
-        const cos = Math.cos(this.aRotation);
-        const sin = Math.sin(this.aRotation);
-        const tx = x2 - this.aX;
-        const ty = y2 - this.aY;
-        x2 = tx * cos - ty * sin + this.aX;
-        y2 = tx * sin + ty * cos + this.aY;
-      }
-      return point.set(x2, y2);
-    }
-    copy(source) {
-      super.copy(source);
-      this.aX = source.aX;
-      this.aY = source.aY;
-      this.xRadius = source.xRadius;
-      this.yRadius = source.yRadius;
-      this.aStartAngle = source.aStartAngle;
-      this.aEndAngle = source.aEndAngle;
-      this.aClockwise = source.aClockwise;
-      this.aRotation = source.aRotation;
-      return this;
-    }
-    toJSON() {
-      const data = super.toJSON();
-      data.aX = this.aX;
-      data.aY = this.aY;
-      data.xRadius = this.xRadius;
-      data.yRadius = this.yRadius;
-      data.aStartAngle = this.aStartAngle;
-      data.aEndAngle = this.aEndAngle;
-      data.aClockwise = this.aClockwise;
-      data.aRotation = this.aRotation;
-      return data;
-    }
-    fromJSON(json) {
-      super.fromJSON(json);
-      this.aX = json.aX;
-      this.aY = json.aY;
-      this.xRadius = json.xRadius;
-      this.yRadius = json.yRadius;
-      this.aStartAngle = json.aStartAngle;
-      this.aEndAngle = json.aEndAngle;
-      this.aClockwise = json.aClockwise;
-      this.aRotation = json.aRotation;
-      return this;
-    }
-  };
-  var ArcCurve = class extends EllipseCurve {
-    constructor(aX, aY, aRadius, aStartAngle, aEndAngle, aClockwise) {
-      super(aX, aY, aRadius, aRadius, aStartAngle, aEndAngle, aClockwise);
-      this.isArcCurve = true;
-      this.type = "ArcCurve";
-    }
-  };
-  function CubicPoly() {
-    let c0 = 0, c1 = 0, c2 = 0, c3 = 0;
-    function init(x0, x1, t0, t1) {
-      c0 = x0;
-      c1 = t0;
-      c2 = -3 * x0 + 3 * x1 - 2 * t0 - t1;
-      c3 = 2 * x0 - 2 * x1 + t0 + t1;
-    }
-    return {
-      initCatmullRom: function(x0, x1, x2, x3, tension) {
-        init(x1, x2, tension * (x2 - x0), tension * (x3 - x1));
-      },
-      initNonuniformCatmullRom: function(x0, x1, x2, x3, dt0, dt1, dt2) {
-        let t1 = (x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1;
-        let t2 = (x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2;
-        t1 *= dt1;
-        t2 *= dt1;
-        init(x1, x2, t1, t2);
-      },
-      calc: function(t2) {
-        const t22 = t2 * t2;
-        const t3 = t22 * t2;
-        return c0 + c1 * t2 + c2 * t22 + c3 * t3;
-      }
-    };
-  }
-  var tmp = /* @__PURE__ */ new Vector3();
-  var px = /* @__PURE__ */ new CubicPoly();
-  var py = /* @__PURE__ */ new CubicPoly();
-  var pz = /* @__PURE__ */ new CubicPoly();
-  var CatmullRomCurve3 = class extends Curve {
-    constructor(points = [], closed = false, curveType = "centripetal", tension = 0.5) {
-      super();
-      this.isCatmullRomCurve3 = true;
-      this.type = "CatmullRomCurve3";
-      this.points = points;
-      this.closed = closed;
-      this.curveType = curveType;
-      this.tension = tension;
-    }
-    getPoint(t2, optionalTarget = new Vector3()) {
-      const point = optionalTarget;
-      const points = this.points;
-      const l2 = points.length;
-      const p2 = (l2 - (this.closed ? 0 : 1)) * t2;
-      let intPoint = Math.floor(p2);
-      let weight = p2 - intPoint;
-      if (this.closed) {
-        intPoint += intPoint > 0 ? 0 : (Math.floor(Math.abs(intPoint) / l2) + 1) * l2;
-      } else if (weight === 0 && intPoint === l2 - 1) {
-        intPoint = l2 - 2;
-        weight = 1;
-      }
-      let p0, p3;
-      if (this.closed || intPoint > 0) {
-        p0 = points[(intPoint - 1) % l2];
-      } else {
-        tmp.subVectors(points[0], points[1]).add(points[0]);
-        p0 = tmp;
-      }
-      const p1 = points[intPoint % l2];
-      const p22 = points[(intPoint + 1) % l2];
-      if (this.closed || intPoint + 2 < l2) {
-        p3 = points[(intPoint + 2) % l2];
-      } else {
-        tmp.subVectors(points[l2 - 1], points[l2 - 2]).add(points[l2 - 1]);
-        p3 = tmp;
-      }
-      if (this.curveType === "centripetal" || this.curveType === "chordal") {
-        const pow = this.curveType === "chordal" ? 0.5 : 0.25;
-        let dt0 = Math.pow(p0.distanceToSquared(p1), pow);
-        let dt1 = Math.pow(p1.distanceToSquared(p22), pow);
-        let dt2 = Math.pow(p22.distanceToSquared(p3), pow);
-        if (dt1 < 1e-4) dt1 = 1;
-        if (dt0 < 1e-4) dt0 = dt1;
-        if (dt2 < 1e-4) dt2 = dt1;
-        px.initNonuniformCatmullRom(p0.x, p1.x, p22.x, p3.x, dt0, dt1, dt2);
-        py.initNonuniformCatmullRom(p0.y, p1.y, p22.y, p3.y, dt0, dt1, dt2);
-        pz.initNonuniformCatmullRom(p0.z, p1.z, p22.z, p3.z, dt0, dt1, dt2);
-      } else if (this.curveType === "catmullrom") {
-        px.initCatmullRom(p0.x, p1.x, p22.x, p3.x, this.tension);
-        py.initCatmullRom(p0.y, p1.y, p22.y, p3.y, this.tension);
-        pz.initCatmullRom(p0.z, p1.z, p22.z, p3.z, this.tension);
-      }
-      point.set(
-        px.calc(weight),
-        py.calc(weight),
-        pz.calc(weight)
-      );
-      return point;
-    }
-    copy(source) {
-      super.copy(source);
-      this.points = [];
-      for (let i2 = 0, l2 = source.points.length; i2 < l2; i2++) {
-        const point = source.points[i2];
-        this.points.push(point.clone());
-      }
-      this.closed = source.closed;
-      this.curveType = source.curveType;
-      this.tension = source.tension;
-      return this;
-    }
-    toJSON() {
-      const data = super.toJSON();
-      data.points = [];
-      for (let i2 = 0, l2 = this.points.length; i2 < l2; i2++) {
-        const point = this.points[i2];
-        data.points.push(point.toArray());
-      }
-      data.closed = this.closed;
-      data.curveType = this.curveType;
-      data.tension = this.tension;
-      return data;
-    }
-    fromJSON(json) {
-      super.fromJSON(json);
-      this.points = [];
-      for (let i2 = 0, l2 = json.points.length; i2 < l2; i2++) {
-        const point = json.points[i2];
-        this.points.push(new Vector3().fromArray(point));
-      }
-      this.closed = json.closed;
-      this.curveType = json.curveType;
-      this.tension = json.tension;
-      return this;
-    }
-  };
-  function CatmullRom(t2, p0, p1, p2, p3) {
-    const v0 = (p2 - p0) * 0.5;
-    const v1 = (p3 - p1) * 0.5;
-    const t22 = t2 * t2;
-    const t3 = t2 * t22;
-    return (2 * p1 - 2 * p2 + v0 + v1) * t3 + (-3 * p1 + 3 * p2 - 2 * v0 - v1) * t22 + v0 * t2 + p1;
-  }
-  function QuadraticBezierP0(t2, p2) {
-    const k2 = 1 - t2;
-    return k2 * k2 * p2;
-  }
-  function QuadraticBezierP1(t2, p2) {
-    return 2 * (1 - t2) * t2 * p2;
-  }
-  function QuadraticBezierP2(t2, p2) {
-    return t2 * t2 * p2;
-  }
-  function QuadraticBezier(t2, p0, p1, p2) {
-    return QuadraticBezierP0(t2, p0) + QuadraticBezierP1(t2, p1) + QuadraticBezierP2(t2, p2);
-  }
-  function CubicBezierP0(t2, p2) {
-    const k2 = 1 - t2;
-    return k2 * k2 * k2 * p2;
-  }
-  function CubicBezierP1(t2, p2) {
-    const k2 = 1 - t2;
-    return 3 * k2 * k2 * t2 * p2;
-  }
-  function CubicBezierP2(t2, p2) {
-    return 3 * (1 - t2) * t2 * t2 * p2;
-  }
-  function CubicBezierP3(t2, p2) {
-    return t2 * t2 * t2 * p2;
-  }
-  function CubicBezier(t2, p0, p1, p2, p3) {
-    return CubicBezierP0(t2, p0) + CubicBezierP1(t2, p1) + CubicBezierP2(t2, p2) + CubicBezierP3(t2, p3);
-  }
-  var CubicBezierCurve = class extends Curve {
-    constructor(v0 = new Vector2(), v1 = new Vector2(), v2 = new Vector2(), v3 = new Vector2()) {
-      super();
-      this.isCubicBezierCurve = true;
-      this.type = "CubicBezierCurve";
-      this.v0 = v0;
-      this.v1 = v1;
-      this.v2 = v2;
-      this.v3 = v3;
-    }
-    getPoint(t2, optionalTarget = new Vector2()) {
-      const point = optionalTarget;
-      const v0 = this.v0, v1 = this.v1, v2 = this.v2, v3 = this.v3;
-      point.set(
-        CubicBezier(t2, v0.x, v1.x, v2.x, v3.x),
-        CubicBezier(t2, v0.y, v1.y, v2.y, v3.y)
-      );
-      return point;
-    }
-    copy(source) {
-      super.copy(source);
-      this.v0.copy(source.v0);
-      this.v1.copy(source.v1);
-      this.v2.copy(source.v2);
-      this.v3.copy(source.v3);
-      return this;
-    }
-    toJSON() {
-      const data = super.toJSON();
-      data.v0 = this.v0.toArray();
-      data.v1 = this.v1.toArray();
-      data.v2 = this.v2.toArray();
-      data.v3 = this.v3.toArray();
-      return data;
-    }
-    fromJSON(json) {
-      super.fromJSON(json);
-      this.v0.fromArray(json.v0);
-      this.v1.fromArray(json.v1);
-      this.v2.fromArray(json.v2);
-      this.v3.fromArray(json.v3);
-      return this;
-    }
-  };
-  var CubicBezierCurve3 = class extends Curve {
-    constructor(v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3()) {
-      super();
-      this.isCubicBezierCurve3 = true;
-      this.type = "CubicBezierCurve3";
-      this.v0 = v0;
-      this.v1 = v1;
-      this.v2 = v2;
-      this.v3 = v3;
-    }
-    getPoint(t2, optionalTarget = new Vector3()) {
-      const point = optionalTarget;
-      const v0 = this.v0, v1 = this.v1, v2 = this.v2, v3 = this.v3;
-      point.set(
-        CubicBezier(t2, v0.x, v1.x, v2.x, v3.x),
-        CubicBezier(t2, v0.y, v1.y, v2.y, v3.y),
-        CubicBezier(t2, v0.z, v1.z, v2.z, v3.z)
-      );
-      return point;
-    }
-    copy(source) {
-      super.copy(source);
-      this.v0.copy(source.v0);
-      this.v1.copy(source.v1);
-      this.v2.copy(source.v2);
-      this.v3.copy(source.v3);
-      return this;
-    }
-    toJSON() {
-      const data = super.toJSON();
-      data.v0 = this.v0.toArray();
-      data.v1 = this.v1.toArray();
-      data.v2 = this.v2.toArray();
-      data.v3 = this.v3.toArray();
-      return data;
-    }
-    fromJSON(json) {
-      super.fromJSON(json);
-      this.v0.fromArray(json.v0);
-      this.v1.fromArray(json.v1);
-      this.v2.fromArray(json.v2);
-      this.v3.fromArray(json.v3);
-      return this;
-    }
-  };
-  var LineCurve = class extends Curve {
-    constructor(v1 = new Vector2(), v2 = new Vector2()) {
-      super();
-      this.isLineCurve = true;
-      this.type = "LineCurve";
-      this.v1 = v1;
-      this.v2 = v2;
-    }
-    getPoint(t2, optionalTarget = new Vector2()) {
-      const point = optionalTarget;
-      if (t2 === 1) {
-        point.copy(this.v2);
-      } else {
-        point.copy(this.v2).sub(this.v1);
-        point.multiplyScalar(t2).add(this.v1);
-      }
-      return point;
-    }
-    // Line curve is linear, so we can overwrite default getPointAt
-    getPointAt(u2, optionalTarget) {
-      return this.getPoint(u2, optionalTarget);
-    }
-    getTangent(t2, optionalTarget = new Vector2()) {
-      return optionalTarget.subVectors(this.v2, this.v1).normalize();
-    }
-    getTangentAt(u2, optionalTarget) {
-      return this.getTangent(u2, optionalTarget);
-    }
-    copy(source) {
-      super.copy(source);
-      this.v1.copy(source.v1);
-      this.v2.copy(source.v2);
-      return this;
-    }
-    toJSON() {
-      const data = super.toJSON();
-      data.v1 = this.v1.toArray();
-      data.v2 = this.v2.toArray();
-      return data;
-    }
-    fromJSON(json) {
-      super.fromJSON(json);
-      this.v1.fromArray(json.v1);
-      this.v2.fromArray(json.v2);
-      return this;
-    }
-  };
-  var LineCurve3 = class extends Curve {
-    constructor(v1 = new Vector3(), v2 = new Vector3()) {
-      super();
-      this.isLineCurve3 = true;
-      this.type = "LineCurve3";
-      this.v1 = v1;
-      this.v2 = v2;
-    }
-    getPoint(t2, optionalTarget = new Vector3()) {
-      const point = optionalTarget;
-      if (t2 === 1) {
-        point.copy(this.v2);
-      } else {
-        point.copy(this.v2).sub(this.v1);
-        point.multiplyScalar(t2).add(this.v1);
-      }
-      return point;
-    }
-    // Line curve is linear, so we can overwrite default getPointAt
-    getPointAt(u2, optionalTarget) {
-      return this.getPoint(u2, optionalTarget);
-    }
-    getTangent(t2, optionalTarget = new Vector3()) {
-      return optionalTarget.subVectors(this.v2, this.v1).normalize();
-    }
-    getTangentAt(u2, optionalTarget) {
-      return this.getTangent(u2, optionalTarget);
-    }
-    copy(source) {
-      super.copy(source);
-      this.v1.copy(source.v1);
-      this.v2.copy(source.v2);
-      return this;
-    }
-    toJSON() {
-      const data = super.toJSON();
-      data.v1 = this.v1.toArray();
-      data.v2 = this.v2.toArray();
-      return data;
-    }
-    fromJSON(json) {
-      super.fromJSON(json);
-      this.v1.fromArray(json.v1);
-      this.v2.fromArray(json.v2);
-      return this;
-    }
-  };
-  var QuadraticBezierCurve = class extends Curve {
-    constructor(v0 = new Vector2(), v1 = new Vector2(), v2 = new Vector2()) {
-      super();
-      this.isQuadraticBezierCurve = true;
-      this.type = "QuadraticBezierCurve";
-      this.v0 = v0;
-      this.v1 = v1;
-      this.v2 = v2;
-    }
-    getPoint(t2, optionalTarget = new Vector2()) {
-      const point = optionalTarget;
-      const v0 = this.v0, v1 = this.v1, v2 = this.v2;
-      point.set(
-        QuadraticBezier(t2, v0.x, v1.x, v2.x),
-        QuadraticBezier(t2, v0.y, v1.y, v2.y)
-      );
-      return point;
-    }
-    copy(source) {
-      super.copy(source);
-      this.v0.copy(source.v0);
-      this.v1.copy(source.v1);
-      this.v2.copy(source.v2);
-      return this;
-    }
-    toJSON() {
-      const data = super.toJSON();
-      data.v0 = this.v0.toArray();
-      data.v1 = this.v1.toArray();
-      data.v2 = this.v2.toArray();
-      return data;
-    }
-    fromJSON(json) {
-      super.fromJSON(json);
-      this.v0.fromArray(json.v0);
-      this.v1.fromArray(json.v1);
-      this.v2.fromArray(json.v2);
-      return this;
-    }
-  };
-  var QuadraticBezierCurve3 = class extends Curve {
-    constructor(v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3()) {
-      super();
-      this.isQuadraticBezierCurve3 = true;
-      this.type = "QuadraticBezierCurve3";
-      this.v0 = v0;
-      this.v1 = v1;
-      this.v2 = v2;
-    }
-    getPoint(t2, optionalTarget = new Vector3()) {
-      const point = optionalTarget;
-      const v0 = this.v0, v1 = this.v1, v2 = this.v2;
-      point.set(
-        QuadraticBezier(t2, v0.x, v1.x, v2.x),
-        QuadraticBezier(t2, v0.y, v1.y, v2.y),
-        QuadraticBezier(t2, v0.z, v1.z, v2.z)
-      );
-      return point;
-    }
-    copy(source) {
-      super.copy(source);
-      this.v0.copy(source.v0);
-      this.v1.copy(source.v1);
-      this.v2.copy(source.v2);
-      return this;
-    }
-    toJSON() {
-      const data = super.toJSON();
-      data.v0 = this.v0.toArray();
-      data.v1 = this.v1.toArray();
-      data.v2 = this.v2.toArray();
-      return data;
-    }
-    fromJSON(json) {
-      super.fromJSON(json);
-      this.v0.fromArray(json.v0);
-      this.v1.fromArray(json.v1);
-      this.v2.fromArray(json.v2);
-      return this;
-    }
-  };
-  var SplineCurve = class extends Curve {
-    constructor(points = []) {
-      super();
-      this.isSplineCurve = true;
-      this.type = "SplineCurve";
-      this.points = points;
-    }
-    getPoint(t2, optionalTarget = new Vector2()) {
-      const point = optionalTarget;
-      const points = this.points;
-      const p2 = (points.length - 1) * t2;
-      const intPoint = Math.floor(p2);
-      const weight = p2 - intPoint;
-      const p0 = points[intPoint === 0 ? intPoint : intPoint - 1];
-      const p1 = points[intPoint];
-      const p22 = points[intPoint > points.length - 2 ? points.length - 1 : intPoint + 1];
-      const p3 = points[intPoint > points.length - 3 ? points.length - 1 : intPoint + 2];
-      point.set(
-        CatmullRom(weight, p0.x, p1.x, p22.x, p3.x),
-        CatmullRom(weight, p0.y, p1.y, p22.y, p3.y)
-      );
-      return point;
-    }
-    copy(source) {
-      super.copy(source);
-      this.points = [];
-      for (let i2 = 0, l2 = source.points.length; i2 < l2; i2++) {
-        const point = source.points[i2];
-        this.points.push(point.clone());
-      }
-      return this;
-    }
-    toJSON() {
-      const data = super.toJSON();
-      data.points = [];
-      for (let i2 = 0, l2 = this.points.length; i2 < l2; i2++) {
-        const point = this.points[i2];
-        data.points.push(point.toArray());
-      }
-      return data;
-    }
-    fromJSON(json) {
-      super.fromJSON(json);
-      this.points = [];
-      for (let i2 = 0, l2 = json.points.length; i2 < l2; i2++) {
-        const point = json.points[i2];
-        this.points.push(new Vector2().fromArray(point));
-      }
-      return this;
-    }
-  };
-  var Curves = /* @__PURE__ */ Object.freeze({
-    __proto__: null,
-    ArcCurve,
-    CatmullRomCurve3,
-    CubicBezierCurve,
-    CubicBezierCurve3,
-    EllipseCurve,
-    LineCurve,
-    LineCurve3,
-    QuadraticBezierCurve,
-    QuadraticBezierCurve3,
-    SplineCurve
-  });
   var CylinderGeometry = class _CylinderGeometry extends BufferGeometry {
     constructor(radiusTop = 1, radiusBottom = 1, height = 1, radialSegments = 32, heightSegments = 1, openEnded = false, thetaStart = 0, thetaLength = Math.PI * 2) {
       super();
@@ -19524,103 +18740,6 @@
     }
     static fromJSON(data) {
       return new _TorusGeometry(data.radius, data.tube, data.radialSegments, data.tubularSegments, data.arc);
-    }
-  };
-  var TubeGeometry = class _TubeGeometry extends BufferGeometry {
-    constructor(path = new QuadraticBezierCurve3(new Vector3(-1, -1, 0), new Vector3(-1, 1, 0), new Vector3(1, 1, 0)), tubularSegments = 64, radius = 1, radialSegments = 8, closed = false) {
-      super();
-      this.type = "TubeGeometry";
-      this.parameters = {
-        path,
-        tubularSegments,
-        radius,
-        radialSegments,
-        closed
-      };
-      const frames = path.computeFrenetFrames(tubularSegments, closed);
-      this.tangents = frames.tangents;
-      this.normals = frames.normals;
-      this.binormals = frames.binormals;
-      const vertex2 = new Vector3();
-      const normal = new Vector3();
-      const uv = new Vector2();
-      let P2 = new Vector3();
-      const vertices = [];
-      const normals = [];
-      const uvs = [];
-      const indices = [];
-      generateBufferData();
-      this.setIndex(indices);
-      this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
-      this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
-      this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
-      function generateBufferData() {
-        for (let i2 = 0; i2 < tubularSegments; i2++) {
-          generateSegment(i2);
-        }
-        generateSegment(closed === false ? tubularSegments : 0);
-        generateUVs();
-        generateIndices();
-      }
-      function generateSegment(i2) {
-        P2 = path.getPointAt(i2 / tubularSegments, P2);
-        const N2 = frames.normals[i2];
-        const B2 = frames.binormals[i2];
-        for (let j2 = 0; j2 <= radialSegments; j2++) {
-          const v2 = j2 / radialSegments * Math.PI * 2;
-          const sin = Math.sin(v2);
-          const cos = -Math.cos(v2);
-          normal.x = cos * N2.x + sin * B2.x;
-          normal.y = cos * N2.y + sin * B2.y;
-          normal.z = cos * N2.z + sin * B2.z;
-          normal.normalize();
-          normals.push(normal.x, normal.y, normal.z);
-          vertex2.x = P2.x + radius * normal.x;
-          vertex2.y = P2.y + radius * normal.y;
-          vertex2.z = P2.z + radius * normal.z;
-          vertices.push(vertex2.x, vertex2.y, vertex2.z);
-        }
-      }
-      function generateIndices() {
-        for (let j2 = 1; j2 <= tubularSegments; j2++) {
-          for (let i2 = 1; i2 <= radialSegments; i2++) {
-            const a2 = (radialSegments + 1) * (j2 - 1) + (i2 - 1);
-            const b2 = (radialSegments + 1) * j2 + (i2 - 1);
-            const c2 = (radialSegments + 1) * j2 + i2;
-            const d2 = (radialSegments + 1) * (j2 - 1) + i2;
-            indices.push(a2, b2, d2);
-            indices.push(b2, c2, d2);
-          }
-        }
-      }
-      function generateUVs() {
-        for (let i2 = 0; i2 <= tubularSegments; i2++) {
-          for (let j2 = 0; j2 <= radialSegments; j2++) {
-            uv.x = i2 / tubularSegments;
-            uv.y = j2 / radialSegments;
-            uvs.push(uv.x, uv.y);
-          }
-        }
-      }
-    }
-    copy(source) {
-      super.copy(source);
-      this.parameters = Object.assign({}, source.parameters);
-      return this;
-    }
-    toJSON() {
-      const data = super.toJSON();
-      data.path = this.parameters.path.toJSON();
-      return data;
-    }
-    static fromJSON(data) {
-      return new _TubeGeometry(
-        new Curves[data.path.type]().fromJSON(data.path),
-        data.tubularSegments,
-        data.radius,
-        data.radialSegments,
-        data.closed
-      );
     }
   };
   var MeshStandardMaterial = class extends Material {
@@ -21073,9 +20192,9 @@
       this.clock = new Clock();
     }
     swapBuffers() {
-      const tmp2 = this.readBuffer;
+      const tmp = this.readBuffer;
       this.readBuffer = this.writeBuffer;
-      this.writeBuffer = tmp2;
+      this.writeBuffer = tmp;
     }
     addPass(pass) {
       this.passes.push(pass);
@@ -26685,16 +25804,16 @@ void main(){
     const cMid = new Color(2060352);
     const cLite = new Color(5151843);
     const cFrost = new Color(11129011);
-    const tmp2 = new Color();
+    const tmp = new Color();
     for (let i2 = 0; i2 < N_DUST; i2++) {
       const r2 = rnd();
-      if (r2 < 0.62) tmp2.copy(cDeep).lerp(cMid, 0.15 + rnd() * 0.6);
-      else if (r2 < 0.92) tmp2.copy(cMid).lerp(cLite, rnd() * 0.5);
-      else if (r2 < 0.985) tmp2.copy(cLite).lerp(cFrost, rnd() * 0.45);
-      else tmp2.copy(cFrost);
-      dustCol[i2 * 3] = tmp2.r;
-      dustCol[i2 * 3 + 1] = tmp2.g;
-      dustCol[i2 * 3 + 2] = tmp2.b;
+      if (r2 < 0.62) tmp.copy(cDeep).lerp(cMid, 0.15 + rnd() * 0.6);
+      else if (r2 < 0.92) tmp.copy(cMid).lerp(cLite, rnd() * 0.5);
+      else if (r2 < 0.985) tmp.copy(cLite).lerp(cFrost, rnd() * 0.45);
+      else tmp.copy(cFrost);
+      dustCol[i2 * 3] = tmp.r;
+      dustCol[i2 * 3 + 1] = tmp.g;
+      dustCol[i2 * 3 + 2] = tmp.b;
       dustSize[i2] = 1.3 + rnd() * 1.7;
       dustRnd[i2] = rnd();
     }
@@ -26722,7 +25841,7 @@ void main(){
     const gRnd = new Float32Array(N_GARLAND);
     const warm = new Color(16775394);
     const gold = new Color(16764802);
-    const tmp2 = new Color();
+    const tmp = new Color();
     const rnd = mulberry32(9911);
     const turns = 5;
     for (let i2 = 0; i2 < N_GARLAND; i2++) {
@@ -26738,10 +25857,10 @@ void main(){
       gFrom[i2 * 3 + 1] = 2 + rnd() * 14;
       gFrom[i2 * 3 + 2] = (rnd() - 0.5) * 10;
       const tw = 0.5 + 0.5 * Math.sin(i2 * 0.09);
-      tmp2.copy(gold).lerp(warm, 0.12 + tw * 0.42);
-      gCol[i2 * 3] = tmp2.r;
-      gCol[i2 * 3 + 1] = tmp2.g;
-      gCol[i2 * 3 + 2] = tmp2.b;
+      tmp.copy(gold).lerp(warm, 0.12 + tw * 0.42);
+      gCol[i2 * 3] = tmp.r;
+      gCol[i2 * 3 + 1] = tmp.g;
+      gCol[i2 * 3 + 2] = tmp.b;
       gSize[i2] = 1.05 + tw * 0.9 + rnd() * 0.3;
       gRnd[i2] = rnd();
     }
@@ -26769,16 +25888,16 @@ void main(){
     const cWarm = new Color(16771512);
     const cGold = new Color(16761966);
     const cCool = new Color(15332607);
-    const tmp2 = new Color();
+    const tmp = new Color();
     lightTargets(N_LIGHT, 7727, lTo);
     for (let i2 = 0; i2 < N_LIGHT; i2++) {
       const r2 = rnd();
-      if (r2 < 0.62) tmp2.copy(cWarm).lerp(cGold, rnd() * 0.5);
-      else if (r2 < 0.9) tmp2.copy(cGold);
-      else tmp2.copy(cCool);
-      lCol[i2 * 3] = tmp2.r;
-      lCol[i2 * 3 + 1] = tmp2.g;
-      lCol[i2 * 3 + 2] = tmp2.b;
+      if (r2 < 0.62) tmp.copy(cWarm).lerp(cGold, rnd() * 0.5);
+      else if (r2 < 0.9) tmp.copy(cGold);
+      else tmp.copy(cCool);
+      lCol[i2 * 3] = tmp.r;
+      lCol[i2 * 3 + 1] = tmp.g;
+      lCol[i2 * 3 + 2] = tmp.b;
       lSize[i2] = 0.8 + Math.pow(rnd(), 1.8) * 1.15;
       lRnd[i2] = rnd();
       lFrom[i2 * 3] = (rnd() - 0.5) * 24;
@@ -26805,17 +25924,17 @@ void main(){
     const s2 = new Float32Array(N_GROUND);
     const r2 = new Float32Array(N_GROUND);
     const rnd = mulberry32(3033);
-    const tmp2 = new Color();
+    const tmp = new Color();
     for (let i2 = 0; i2 < N_GROUND; i2++) {
       const a2 = rnd() * TAU;
       const rad = 2.4 + Math.pow(rnd(), 0.55) * 3.6;
       p2[i2 * 3] = Math.cos(a2) * rad;
       p2[i2 * 3 + 1] = -0.05 + Math.pow(rnd(), 1.6) * 0.5;
       p2[i2 * 3 + 2] = Math.sin(a2) * rad * 0.82;
-      tmp2.setHSL(0.11, 0.28, 0.55 + rnd() * 0.42);
-      c2[i2 * 3] = tmp2.r;
-      c2[i2 * 3 + 1] = tmp2.g;
-      c2[i2 * 3 + 2] = tmp2.b;
+      tmp.setHSL(0.11, 0.28, 0.55 + rnd() * 0.42);
+      c2[i2 * 3] = tmp.r;
+      c2[i2 * 3 + 1] = tmp.g;
+      c2[i2 * 3 + 2] = tmp.b;
       s2[i2] = 0.35 + Math.pow(rnd(), 2) * 1.5;
       r2[i2] = rnd();
     }
@@ -27176,72 +26295,251 @@ void main(){
   wreathGroup.position.set(0, WREATH_Y, 0);
   wreathGroup.visible = false;
   world.add(wreathGroup);
-  var wreathAmb = new AmbientLight(12175270, 1.9);
-  var wreathKey = new DirectionalLight(16773852, 2.6);
+  var wreathAmb = new AmbientLight(10136471, 0.7);
+  var wreathKey = new DirectionalLight(16773852, 3.9);
   wreathKey.position.set(-9, 12, 15);
-  var wreathFill = new DirectionalLight(10469600, 1.1);
+  var wreathFill = new DirectionalLight(9416916, 0.45);
   wreathFill.position.set(8, -5, -10);
   wreathGroup.add(wreathAmb, wreathKey, wreathFill);
   var wreathBuilt = false;
   var wreathParts = [];
-  function makeSprayTexture() {
+  function makeNormalMapFromCanvas(srcCanvas) {
     const S2 = 512;
+    const small = document.createElement("canvas");
+    small.width = small.height = S2;
+    const sg = small.getContext("2d");
+    sg.drawImage(srcCanvas, 0, 0, S2, S2);
+    const sd = sg.getImageData(0, 0, S2, S2).data;
+    const c2 = document.createElement("canvas");
+    c2.width = c2.height = S2;
+    const g2 = c2.getContext("2d");
+    const out = g2.createImageData(S2, S2);
+    const h2 = (x2, y2) => {
+      x2 = x2 < 0 ? 0 : x2 > S2 - 1 ? S2 - 1 : x2;
+      y2 = y2 < 0 ? 0 : y2 > S2 - 1 ? S2 - 1 : y2;
+      const i2 = (y2 * S2 + x2) * 4;
+      const l2 = (sd[i2] * 0.299 + sd[i2 + 1] * 0.587 + sd[i2 + 2] * 0.114) / 255;
+      return l2 * (sd[i2 + 3] / 255);
+    };
+    const STR = 1.5;
+    for (let y2 = 0; y2 < S2; y2++) {
+      for (let x2 = 0; x2 < S2; x2++) {
+        const dx = (h2(x2 + 2, y2) - h2(x2 - 2, y2)) * STR;
+        const dy = (h2(x2, y2 + 2) - h2(x2, y2 - 2)) * STR;
+        const len = Math.sqrt(dx * dx + dy * dy + 1);
+        const i2 = (y2 * S2 + x2) * 4;
+        out.data[i2] = (-dx / len * 0.5 + 0.5) * 255;
+        out.data[i2 + 1] = (-dy / len * 0.5 + 0.5) * 255;
+        out.data[i2 + 2] = (1 / len * 0.5 + 0.5) * 255;
+        out.data[i2 + 3] = 255;
+      }
+    }
+    g2.putImageData(out, 0, 0);
+    const t2 = new CanvasTexture(c2);
+    t2.colorSpace = NoColorSpace;
+    return t2;
+  }
+  function makeBowTexture() {
+    const S2 = 1024;
+    const c2 = document.createElement("canvas");
+    c2.width = c2.height = S2;
+    const g2 = c2.getContext("2d");
+    g2.clearRect(0, 0, S2, S2);
+    const cx = S2 * 0.5, cy = S2 * 0.34;
+    const bandFill = (x0, y0, x1, y1, lite) => {
+      const lg = g2.createLinearGradient(x0, y0, x1, y1);
+      if (lite) {
+        lg.addColorStop(0, "#ff9d92");
+        lg.addColorStop(0.42, "#ef4a4e");
+        lg.addColorStop(1, "#b81f28");
+      } else {
+        lg.addColorStop(0, "#e6454b");
+        lg.addColorStop(0.55, "#c0262e");
+        lg.addColorStop(1, "#7d1118");
+      }
+      return lg;
+    };
+    const tail = (sx, len, lite) => {
+      g2.save();
+      g2.translate(cx, cy + 60);
+      g2.rotate(sx * 0.14);
+      g2.beginPath();
+      g2.moveTo(-26, 0);
+      g2.bezierCurveTo(-40, len * 0.42, -58, len * 0.74, -74, len);
+      g2.lineTo(26, len + 26);
+      g2.bezierCurveTo(12, len * 0.72, 18, len * 0.38, 28, 0);
+      g2.closePath();
+      g2.fillStyle = bandFill(-74, 0, 30, len, lite);
+      g2.fill();
+      g2.globalCompositeOperation = "source-atop";
+      const hg = g2.createLinearGradient(-40, len * 0.2, 10, len * 0.9);
+      hg.addColorStop(0, "rgba(255,180,170,0.30)");
+      hg.addColorStop(0.5, "rgba(255,180,170,0)");
+      g2.fillStyle = hg;
+      g2.fillRect(-90, -10, 140, len + 60);
+      g2.globalCompositeOperation = "source-over";
+      g2.restore();
+    };
+    tail(-1, 500, false);
+    tail(1, 470, true);
+    const wing = (sx, lite) => {
+      g2.save();
+      g2.translate(cx, cy);
+      g2.scale(sx, 1);
+      g2.beginPath();
+      g2.moveTo(6, -34);
+      g2.bezierCurveTo(86, -142, 242, -168, 330, -104);
+      g2.bezierCurveTo(392, -58, 380, 34, 300, 70);
+      g2.bezierCurveTo(196, 116, 74, 68, 6, 36);
+      g2.closePath();
+      g2.fillStyle = bandFill(30, -168, 330, 110, lite);
+      g2.fill();
+      g2.globalCompositeOperation = "source-atop";
+      const rg = g2.createRadialGradient(10, 0, 8, 80, 0, 300);
+      rg.addColorStop(0, "rgba(88,8,12,0.80)");
+      rg.addColorStop(0.55, "rgba(88,8,12,0.28)");
+      rg.addColorStop(1, "rgba(88,8,12,0)");
+      g2.fillStyle = rg;
+      g2.fillRect(-20, -200, 420, 400);
+      const eg = g2.createLinearGradient(60, -150, 320, -40);
+      eg.addColorStop(0, "rgba(255,205,190,0.55)");
+      eg.addColorStop(1, "rgba(255,205,190,0)");
+      g2.strokeStyle = eg;
+      g2.lineWidth = 9;
+      g2.beginPath();
+      g2.moveTo(30, -56);
+      g2.bezierCurveTo(96, -134, 240, -158, 322, -100);
+      g2.stroke();
+      g2.globalCompositeOperation = "source-over";
+      g2.restore();
+    };
+    wing(-1, false);
+    wing(1, true);
+    g2.save();
+    g2.translate(cx, cy);
+    g2.beginPath();
+    g2.ellipse(0, 0, 62, 56, 0, 0, Math.PI * 2);
+    const kg = g2.createLinearGradient(-40, -50, 40, 50);
+    kg.addColorStop(0, "#ff9c93");
+    kg.addColorStop(0.45, "#e23c44");
+    kg.addColorStop(1, "#96131c");
+    g2.fillStyle = kg;
+    g2.fill();
+    g2.globalCompositeOperation = "source-atop";
+    for (let i2 = -2; i2 <= 2; i2++) {
+      g2.beginPath();
+      g2.ellipse(0, i2 * 14, 58, 8, 0, 0, Math.PI * 2);
+      g2.fillStyle = i2 % 2 ? "rgba(255,190,180,0.13)" : "rgba(80,6,10,0.20)";
+      g2.fill();
+    }
+    g2.globalCompositeOperation = "source-over";
+    g2.restore();
+    const px = g2.getImageData(0, 0, S2, S2);
+    const pd = px.data;
+    for (let i2 = 0; i2 < pd.length; i2 += 4) {
+      if (pd[i2 + 3] < 20) {
+        pd[i2] = 190;
+        pd[i2 + 1] = 40;
+        pd[i2 + 2] = 46;
+      }
+    }
+    g2.putImageData(px, 0, 0);
+    const tex = new CanvasTexture(c2);
+    tex.colorSpace = SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  }
+  function makeBoughTexture() {
+    const S2 = 1024;
     const c2 = document.createElement("canvas");
     c2.width = S2;
     c2.height = S2;
     const g2 = c2.getContext("2d");
-    const rnd = mulberry32(20241225);
-    g2.clearRect(0, 0, S2, S2);
-    const needle = (x0, y0, ang, len, w2, color) => {
-      const tipX = x0 + Math.cos(ang) * len;
-      const tipY = y0 + Math.sin(ang) * len;
-      const curl = (rnd() - 0.5) * len * 0.18;
-      const mx = x0 + Math.cos(ang) * len * 0.5 - Math.sin(ang) * curl;
-      const my = y0 + Math.sin(ang) * len * 0.5 + Math.cos(ang) * curl;
-      const nx = -Math.sin(ang) * w2 * 0.5;
-      const ny = Math.cos(ang) * w2 * 0.5;
+    g2.scale(S2 / 512, S2 / 512);
+    const rnd = mulberry32(20261225);
+    g2.clearRect(0, 0, 512, 512);
+    const blade = (x2, y2, ang, len, w2, ox, oy, color) => {
+      const cx = Math.cos(ang), cy = Math.sin(ang);
+      const sx = x2 + ox, sy = y2 + oy;
+      const tx = x2 + cx * len + ox, ty = y2 + cy * len + oy;
+      const nx = -cy * w2 * 0.5, ny = cx * w2 * 0.5;
+      const mx = x2 + cx * len * 0.55 + ox, my = y2 + cy * len * 0.55 + oy;
+      const droop = len * 0.14;
       g2.beginPath();
-      g2.moveTo(x0 + nx, y0 + ny);
-      g2.quadraticCurveTo(mx + nx * 0.42, my + ny * 0.42, tipX, tipY);
-      g2.quadraticCurveTo(mx - nx * 0.42, my - ny * 0.42, x0 - nx, y0 - ny);
+      g2.moveTo(sx + nx, sy + ny);
+      g2.quadraticCurveTo(mx + nx * 0.5, my + droop + ny * 0.5, tx, ty);
+      g2.quadraticCurveTo(mx - nx * 0.5, my + droop - ny * 0.5, sx - nx, sy - ny);
       g2.closePath();
       g2.fillStyle = color;
       g2.fill();
     };
-    const branch = (x0, y0, x1, y1, lenScale, wScale, ltBoost, wStem) => {
+    const needle = (x2, y2, ang, len, w2, color) => {
+      blade(x2, y2, ang, len, w2, 0, 0, color);
+    };
+    const leafColor = (t2) => {
+      const r2 = rnd();
+      if (r2 < 0.14) return `hsl(${92 + rnd() * 12}, 40%, ${28 + rnd() * 8}%)`;
+      const hue = 114 + rnd() * 22;
+      const sat = 42 + rnd() * 18;
+      const lig = 9 + t2 * 7 + Math.pow(rnd(), 1.55) * 15;
+      return `hsl(${hue.toFixed(0)}, ${sat.toFixed(0)}%, ${lig.toFixed(0)}%)`;
+    };
+    const bough = (x0, y0, x1, y1, lenScale, widthScale, stemW) => {
       const dx = x1 - x0, dy = y1 - y0;
       const L2 = Math.hypot(dx, dy);
-      const baseAng = Math.atan2(dy, dx);
-      g2.strokeStyle = "rgba(78,92,60,0.95)";
-      g2.lineWidth = wStem;
+      const ang0 = Math.atan2(dy, dx);
+      g2.strokeStyle = "#33291c";
+      g2.lineWidth = stemW;
       g2.lineCap = "round";
       g2.beginPath();
       g2.moveTo(x0, y0);
-      g2.quadraticCurveTo(x0 + dx * 0.5 + 6, y0 + dy * 0.5, x1, y1);
+      g2.quadraticCurveTo(x0 + dx * 0.45 + 5, y0 + dy * 0.5, x1, y1);
       g2.stroke();
-      const steps = 11;
-      for (let k2 = 1; k2 <= steps; k2++) {
-        const t2 = k2 / (steps + 0.4);
+      const N2 = Math.max(9, Math.round(L2 / 7.4));
+      for (let k2 = 0; k2 <= N2; k2++) {
+        const t2 = k2 / N2;
         const px2 = x0 + dx * t2;
-        const py2 = y0 + dy * t2;
-        const nl = L2 * (0.5 + rnd() * 0.18) * (1 - t2 * 0.28) * lenScale;
+        const py = y0 + dy * t2;
+        const nl = L2 * (0.235 - t2 * 0.14) * lenScale;
         for (const side of [-1, 1]) {
-          const ang = baseAng + side * (1.1 + rnd() * 0.3) - 0.12;
-          const w2 = (13 + rnd() * 7) * wScale;
-          const lt2 = 34 + rnd() * 16 + ltBoost;
-          const col = rnd() < 0.05 ? `hsl(76, 12%, ${76 + rnd() * 10}%)` : `hsl(${96 + rnd() * 22}, ${58 + rnd() * 22}%, ${lt2}%)`;
-          needle(px2, py2, ang, nl, w2, col);
+          if (rnd() < 0.04) continue;
+          const len = nl * (0.86 + rnd() * 0.3);
+          const ang = ang0 + side * (1.06 + rnd() * 0.24) - 0.1;
+          const w2 = (17 + rnd() * 6) * widthScale;
+          needle(px2, py, ang, len, w2, leafColor(t2));
         }
       }
+      needle(x1, y1, ang0, L2 * 0.16 * lenScale, 7 * widthScale, leafColor(1));
     };
-    const bx = S2 * 0.5;
-    branch(bx, S2 * 1, bx + S2 * 0.02, S2 * 0.02, 1, 1, 0, 10);
-    branch(bx, S2 * 0.62, bx - S2 * 0.26, S2 * 0.3, 0.8, 0.95, -4, 7);
-    branch(bx + S2 * 0.01, S2 * 0.44, bx + S2 * 0.26, S2 * 0.16, 0.74, 0.92, -2, 7);
+    bough(256, 508, 254, 22, 1, 1, 11);
+    bough(256, 372, 118, 138, 0.72, 0.88, 7);
+    bough(258, 300, 402, 96, 0.7, 0.86, 7);
+    bough(256, 440, 388, 300, 0.62, 0.84, 6);
+    g2.globalCompositeOperation = "source-atop";
+    const lit = g2.createLinearGradient(70, S2, S2 * 0.88, 0);
+    lit.addColorStop(0, "rgba(0,0,0,0.50)");
+    lit.addColorStop(0.52, "rgba(0,0,0,0.04)");
+    lit.addColorStop(1, "rgba(158,198,124,0.14)");
+    g2.fillStyle = lit;
+    g2.fillRect(0, 0, S2, S2);
+    g2.globalCompositeOperation = "source-over";
+    const boughNormal = makeNormalMapFromCanvas(c2);
+    const px = g2.getImageData(0, 0, S2, S2);
+    const pd = px.data;
+    for (let i2 = 0; i2 < pd.length; i2 += 4) {
+      if (pd[i2 + 3] < 24) {
+        pd[i2] = 26;
+        pd[i2 + 1] = 46;
+        pd[i2 + 2] = 24;
+      }
+    }
+    g2.putImageData(px, 0, 0);
     const tex = new CanvasTexture(c2);
     tex.colorSpace = SRGBColorSpace;
     tex.anisotropy = 8;
     tex.minFilter = LinearMipmapLinearFilter;
+    tex.magFilter = LinearFilter;
+    tex.userData.normal = boughNormal;
     return tex;
   }
   function buildWreath3D() {
@@ -27260,137 +26558,118 @@ void main(){
       depthWrite: true
     });
     wreathParts.push(branchMat);
-    const BRANCHES2 = 4;
-    const branchCurves = [];
-    const branchBaseR = [];
-    for (let b2 = 0; b2 < BRANCHES2; b2++) {
-      const pts = [];
-      const N2 = 240;
-      const rBase = (b2 / (BRANCHES2 - 1) - 0.5) * 2.2;
-      branchBaseR.push(rBase);
-      for (let k2 = 0; k2 < N2; k2++) {
-        const a2 = k2 / N2 * TAU + b2 / BRANCHES2 * TAU;
-        const wob = Math.sin(a2 * 3 + b2 * 2.1) * 0.3 + Math.sin(a2 * 5 + b2 * 0.7) * 0.1;
-        const r2 = WREATH_R + rBase + wob;
-        const zz = Math.cos(a2 * 3 + b2 * 1.9) * 0.55 + Math.sin(a2 * 2 + b2) * 0.12;
-        pts.push(new Vector3(Math.cos(a2) * r2, Math.sin(a2) * r2, zz));
-      }
-      const curve = new CatmullRomCurve3(pts, true, "centripetal");
-      branchCurves.push(curve);
-      const tube = new Mesh(new TubeGeometry(curve, 280, 0.07, 5, true), branchMat);
-      tube.renderOrder = 6;
-      wreathGroup.add(tube);
-    }
+    const boughTex = makeBoughTexture();
+    const coreTex = boughTex.clone();
+    coreTex.needsUpdate = true;
+    coreTex.wrapS = coreTex.wrapT = RepeatWrapping;
+    coreTex.repeat.set(26, 3);
     const coreMat = new MeshStandardMaterial({
-      color: 3099174,
-      roughness: 0.98,
+      map: coreTex,
+      color: 3363114,
+      roughness: 0.99,
       metalness: 0,
-      emissive: 1187088,
-      emissiveIntensity: 0.6,
+      emissive: 660488,
+      emissiveIntensity: 0.45,
       transparent: true,
       opacity: 0,
       depthWrite: true
     });
-    const coreGeo = new TorusGeometry(WREATH_R, WREATH_T * 1, 14, 180);
+    const coreGeo = new TorusGeometry(WREATH_R, WREATH_T * 0.8, 14, 200);
     {
       const pa2 = coreGeo.attributes.position;
-      for (let i2 = 0; i2 < pa2.count; i2++) pa2.setZ(i2, pa2.getZ(i2) * 0.38);
+      for (let i2 = 0; i2 < pa2.count; i2++) pa2.setZ(i2, pa2.getZ(i2) * 0.28);
       pa2.needsUpdate = true;
     }
     const core = new Mesh(coreGeo, coreMat);
     core.renderOrder = 5;
     wreathGroup.add(core);
     wreathParts.push(coreMat);
-    const sprayTex = makeSprayTexture();
-    const sprayMat = new MeshStandardMaterial({
-      map: sprayTex,
-      alphaTest: 0.34,
+    const boughMat = new MeshStandardMaterial({
+      map: boughTex,
+      normalMap: boughTex.userData.normal,
+      normalScale: new Vector2(0.8, 0.8),
+      alphaTest: 0.24,
       side: DoubleSide,
-      roughness: 0.9,
+      roughness: 0.86,
       metalness: 0,
-      emissive: 16777215,
-      emissiveMap: sprayTex,
-      emissiveIntensity: 0.22,
+      emissive: 793098,
+      emissiveIntensity: 0.5,
       transparent: true,
       opacity: 0,
-      depthWrite: true,
-      vertexColors: true
+      depthWrite: true
     });
-    const FILL_TIPS = 980;
-    const OUT_TIPS = 150;
-    const PER_TIP = 2;
-    const SPRAYS = (FILL_TIPS + OUT_TIPS) * PER_TIP;
-    const sprayGeo = new PlaneGeometry(1, 1);
-    const sprays = new InstancedMesh(sprayGeo, sprayMat, SPRAYS);
-    sprays.instanceMatrix.setUsage(StaticDrawUsage);
-    const up = new Vector3(0, 1, 0);
-    const radial = new Vector3();
-    const tangent = new Vector3();
-    const upDir = new Vector3();
-    const quatA = new Quaternion();
-    const quatB = new Quaternion();
-    const col = new Color();
-    let idx = 0;
-    for (let i2 = 0; i2 < FILL_TIPS; i2++) {
-      const a2 = i2 / FILL_TIPS * TAU + (rnd() - 0.5) * 0.03;
-      const radOff = (rnd() * 2 - 1) * WREATH_T * 0.96;
-      const zOff = (rnd() * 2 - 1) * 1.24;
-      const baseR = WREATH_R + radOff;
-      const px2 = Math.cos(a2) * baseR;
-      const py2 = Math.sin(a2) * baseR;
-      radial.set(Math.cos(a2), Math.sin(a2), 0);
-      tangent.set(-Math.sin(a2), Math.cos(a2), 0);
-      upDir.copy(radial).multiplyScalar(0.8).addScaledVector(tangent, (rnd() - 0.5) * 1.7).addScaledVector(up, (rnd() - 0.5) * 1.5).normalize();
-      for (let k2 = 0; k2 < PER_TIP; k2++) {
-        quatA.setFromUnitVectors(up, upDir);
-        quatB.setFromAxisAngle(upDir, k2 / PER_TIP * Math.PI * 2 + rnd() * 0.5);
-        dummy.position.set(px2, py2, zOff);
-        dummy.quaternion.copy(quatB).multiply(quatA);
-        const sc2 = 1.28 + rnd() * 0.62;
-        dummy.scale.set(sc2 * (0.9 + rnd() * 0.2), sc2, sc2 * (0.9 + rnd() * 0.2));
+    const boughGeo = new PlaneGeometry(1, 1);
+    boughGeo.translate(0, 0.5, 0);
+    const BOUGH_GROUPS = [
+      // 背面：从背后看也是枝叶，不是纸片
+      { n: 280, face: -1, rad: 0.85, radJit: 0.55, zA: 0.52, zB: 1.18, sA: 2.7, sB: 3.3, dA: 0.3, dB: 0.52, mode: "free" },
+      // 底层：沿环缠绕着铺，压暗当垫底，缝隙里不透黑
+      { n: 235, face: 1, rad: 0, radJit: 0.92, zA: 0.46, zB: 0.78, sA: 2.3, sB: 2.7, dA: 0.32, dB: 0.54, mode: "tangent" },
+      // 中层：主体，明暗最丰富，顶在底层前面
+      { n: 205, face: 1, rad: 0, radJit: 0.92, zA: 0.8, zB: 1.22, sA: 2.4, sB: 2.8, dA: 0.56, dB: 0.86, mode: "tangent" },
+      // 放射层：根在内圈、梢伸到外圈，一根枝横跨整条环带 —— 这层才是看得见的「枝」
+      { n: 170, face: 1, rad: -0.66, radJit: 0.12, zA: 0.6, zB: 1.34, sA: 2.35, sB: 2.65, dA: 0.62, dB: 0.94, mode: "outward" },
+      // 侧缘：法线朝径向，侧面看过去也是枝叶
+      { n: 140, face: 0, rad: 0.92, radJit: 0.05, zA: -0.95, zB: 0.95, sA: 1.4, sB: 2, dA: 0.56, dB: 0.88, mode: "side" }
+    ];
+    const BOUGH_TOTAL = BOUGH_GROUPS.reduce((s2, o2) => s2 + o2.n, 0);
+    const boughs = new InstancedMesh(boughGeo, boughMat, BOUGH_TOTAL);
+    boughs.instanceMatrix.setUsage(StaticDrawUsage);
+    dummy.rotation.order = "ZYX";
+    const ccol = new Color();
+    let bIdx = 0;
+    for (const gp of BOUGH_GROUPS) {
+      for (let i2 = 0; i2 < gp.n; i2++) {
+        const a2 = rnd() * TAU;
+        const rad = WREATH_R + gp.rad * WREATH_T + (rnd() * 2 - 1) * gp.radJit * WREATH_T;
+        const zBase = gp.zA + rnd() * (gp.zB - gp.zA);
+        const uRad = (rad - WREATH_R) / (WREATH_T * 1.02);
+        const dome = Math.sqrt(Math.max(0.04, 1 - uRad * uRad));
+        const z2 = zBase * (0.4 + 0.6 * dome);
+        dummy.position.set(Math.cos(a2) * rad, Math.sin(a2) * rad, gp.face < 0 ? -z2 : z2);
+        let theta;
+        if (gp.mode === "tangent") {
+          theta = a2 + (rnd() - 0.5) * 2.3;
+        } else if (gp.mode === "outward") {
+          theta = a2 - Math.PI / 2 + (rnd() - 0.5) * 0.5;
+        } else if (gp.mode === "free") {
+          theta = rnd() * TAU;
+        } else {
+          theta = a2 - Math.PI / 2 + (rnd() - 0.5) * 1.2;
+        }
+        const tilt = (rnd() - 0.5) * 0.16 - uRad * 0.52;
+        if (gp.face === -1) {
+          dummy.rotation.set(tilt, Math.PI + (rnd() - 0.5) * 0.24, theta);
+        } else if (gp.face === 0) {
+          dummy.rotation.set((rnd() - 0.5) * 0.45, Math.PI / 2, a2);
+        } else {
+          dummy.rotation.set(tilt, (rnd() - 0.5) * 0.24, theta);
+        }
+        const sc2 = gp.sA + rnd() * (gp.sB - gp.sA);
+        dummy.scale.set(sc2 * (0.86 + rnd() * 0.24), sc2 * (0.9 + rnd() * 0.18), 1);
         dummy.updateMatrix();
-        sprays.setMatrixAt(idx, dummy.matrix);
-        const shade = 0.48 + rnd() * 0.42;
-        col.setRGB(shade * 1.02, shade, shade * 0.92);
-        sprays.setColorAt(idx, col);
-        idx++;
-      }
-    }
-    for (let i2 = 0; i2 < OUT_TIPS; i2++) {
-      const a2 = i2 / OUT_TIPS * TAU + (rnd() - 0.5) * 0.04;
-      const radOff = (rnd() * 2 - 1) * WREATH_T * 0.62;
-      const zOff = (rnd() * 2 - 1) * 1.34;
-      const baseR = WREATH_R + radOff;
-      const px2 = Math.cos(a2) * baseR;
-      const py2 = Math.sin(a2) * baseR;
-      radial.set(Math.cos(a2), Math.sin(a2), 0);
-      tangent.set(-Math.sin(a2), Math.cos(a2), 0);
-      upDir.copy(radial).addScaledVector(tangent, (rnd() - 0.5) * 0.62).addScaledVector(up, -0.12).normalize();
-      for (let k2 = 0; k2 < PER_TIP; k2++) {
-        quatA.setFromUnitVectors(up, upDir);
-        quatB.setFromAxisAngle(upDir, k2 / PER_TIP * Math.PI * 2 + rnd() * 0.4);
-        dummy.position.set(px2, py2, zOff);
-        dummy.quaternion.copy(quatB).multiply(quatA);
-        const sc2 = 1.7 + rnd() * 0.55;
-        dummy.scale.set(sc2 * (0.88 + rnd() * 0.2), sc2, sc2 * (0.88 + rnd() * 0.2));
-        dummy.updateMatrix();
-        sprays.setMatrixAt(idx, dummy.matrix);
-        const shade = 0.7 + Math.pow(rnd(), 0.7) * 0.78;
-        col.setRGB(
-          shade * (0.95 + rnd() * 0.12),
+        boughs.setMatrixAt(bIdx, dummy.matrix);
+        const w1 = Math.sin(a2 * 2.7 + 0.8) * 0.5 + 0.5;
+        const w2 = Math.sin(a2 * 6.3 + 2.4) * 0.5 + 0.5;
+        const wave = w1 * 0.65 + w2 * 0.35;
+        const zf = Math.min(1, Math.max(0, (z2 - 0.3) / 1.05));
+        const shade = (gp.dA + (gp.dB - gp.dA) * (0.16 + 0.84 * wave) + (rnd() - 0.5) * 0.12) * (0.44 + 0.56 * zf);
+        ccol.setRGB(
+          shade * (0.96 + rnd() * 0.1),
           shade * (1 + rnd() * 0.05),
-          shade * (0.88 + rnd() * 0.12)
+          shade * (0.86 + rnd() * 0.1)
         );
-        sprays.setColorAt(idx, col);
-        idx++;
+        boughs.setColorAt(bIdx, ccol);
+        bIdx++;
       }
     }
-    sprays.instanceMatrix.needsUpdate = true;
-    if (sprays.instanceColor) sprays.instanceColor.needsUpdate = true;
-    sprays.frustumCulled = false;
-    sprays.renderOrder = 7;
-    wreathGroup.add(sprays);
-    wreathParts.push(sprayMat);
+    dummy.rotation.order = "XYZ";
+    boughs.instanceMatrix.needsUpdate = true;
+    if (boughs.instanceColor) boughs.instanceColor.needsUpdate = true;
+    boughs.frustumCulled = false;
+    boughs.renderOrder = 7;
+    wreathGroup.add(boughs);
+    wreathParts.push(boughMat);
     const metalMat = new MeshStandardMaterial({
       color: 15778126,
       roughness: 0.24,
@@ -27412,38 +26691,30 @@ void main(){
       depthWrite: true
     });
     const ribbonMat = new MeshStandardMaterial({
-      color: 14168636,
-      roughness: 0.36,
-      metalness: 0.18,
-      emissive: 2753800,
-      emissiveIntensity: 0.5,
+      color: 15682130,
+      roughness: 0.28,
+      metalness: 0.1,
+      emissive: 4852494,
+      emissiveIntensity: 1.05,
       transparent: true,
       opacity: 0,
       depthWrite: true
     });
-    const giftMats = [11871262, 2059070, 13081146].map((c2) => new MeshStandardMaterial({
-      color: c2,
-      roughness: 0.5,
-      metalness: 0.05,
-      transparent: true,
-      opacity: 0,
-      depthWrite: true
-    }));
-    wreathParts.push(metalMat, berryMat, ribbonMat, ...giftMats);
+    wreathParts.push(metalMat, berryMat, ribbonMat);
     const ringPos = (deg, radOff = 0, z2 = 0) => {
       const a2 = deg * Math.PI / 180;
       return new Vector3(Math.cos(a2) * (WREATH_R + radOff), Math.sin(a2) * (WREATH_R + radOff), z2);
     };
     {
-      const berryGeo = new SphereGeometry(0.24, 12, 9);
-      const clusters = 20, per = 3, total = clusters * per;
+      const berryGeo = new SphereGeometry(0.17, 12, 9);
+      const clusters = 17, per = 4, total = clusters * per;
       const berries = new InstancedMesh(berryGeo, berryMat, total);
       let k2 = 0;
       for (let c2 = 0; c2 < clusters; c2++) {
         const deg = c2 / clusters * 360 + (rnd() - 0.5) * 9;
-        const z2 = 0.74 + (rnd() - 0.5) * 0.55;
+        const z2 = 1.44 + (rnd() - 0.5) * 0.18;
         for (let j2 = 0; j2 < per; j2++) {
-          const p2 = ringPos(deg + (j2 - 1) * 2.1, 0.86 + (rnd() - 0.5) * 0.34, z2 + (rnd() - 0.5) * 0.42);
+          const p2 = ringPos(deg + (j2 - 1.5) * 2.2, 0.8 + (rnd() - 0.5) * 0.34, z2 + (rnd() - 0.5) * 0.34);
           dummy.position.copy(p2);
           dummy.quaternion.identity();
           dummy.scale.setScalar(0.86 + rnd() * 0.42);
@@ -27463,7 +26734,7 @@ void main(){
       const slots = new InstancedMesh(slotGeo, metalMat, 12);
       for (let i2 = 0; i2 < 12; i2++) {
         const deg = i2 / 12 * 360 + (rnd() - 0.5) * 12;
-        const p2 = ringPos(deg, 0.92, 0.84 + (rnd() - 0.5) * 0.4);
+        const p2 = ringPos(deg, 0.86, 1.1 + (rnd() - 0.5) * 0.36);
         dummy.position.copy(p2);
         dummy.quaternion.identity();
         dummy.scale.set(1, 1.05, 1);
@@ -27481,53 +26752,23 @@ void main(){
       wreathGroup.add(bells, slots);
     }
     {
-      const degs = [58, -24, -158, 172, -64, 126, -104, 18, 146, -186, -40, 96];
-      const boxGeo = new BoxGeometry(0.72, 0.72, 0.72);
-      const bandGeo = new BoxGeometry(0.78, 0.15, 0.78);
-      const band2Geo = new BoxGeometry(0.15, 0.78, 0.78);
-      const knotGeo = new SphereGeometry(0.15, 10, 8);
-      degs.forEach((deg, i2) => {
-        const p2 = ringPos(deg, 0.36, 0.66 + (rnd() - 0.5) * 0.45);
-        const rotY = (rnd() - 0.5) * 0.95;
-        const rotZ = (rnd() - 0.5) * 0.42;
-        const mk = (geo, mat, dy = 0) => {
-          const m2 = new Mesh(geo, mat);
-          m2.position.set(p2.x, p2.y + dy, p2.z);
-          m2.rotation.set(0, rotY, rotZ);
-          return m2;
-        };
-        wreathGroup.add(
-          mk(boxGeo, giftMats[i2 % giftMats.length]),
-          mk(bandGeo, metalMat),
-          mk(band2Geo, metalMat),
-          mk(knotGeo, metalMat, 0.38)
-        );
+      const bowTex = makeBowTexture();
+      const bowMat = new MeshStandardMaterial({
+        map: bowTex,
+        alphaTest: 0.26,
+        side: DoubleSide,
+        roughness: 0.42,
+        metalness: 0.05,
+        emissive: 16777215,
+        emissiveMap: bowTex,
+        emissiveIntensity: 0.62,
+        transparent: true,
+        opacity: 0,
+        depthWrite: true
       });
-    }
-    {
-      const bow = new Group();
-      const loopGeo = new TorusGeometry(0.46, 0.25, 10, 28);
-      const mkLoop = (sx) => {
-        const m2 = new Mesh(loopGeo, ribbonMat);
-        m2.scale.set(1.62, 0.88, 0.4);
-        m2.position.set(sx * 0.72, 0.14, 0);
-        m2.rotation.z = -sx * 0.2;
-        m2.rotation.x = 0.1;
-        return m2;
-      };
-      const knot = new Mesh(new SphereGeometry(0.34, 16, 12), ribbonMat);
-      knot.scale.set(0.94, 1, 0.76);
-      const tailGeo = new BoxGeometry(0.23, 1.38, 0.07);
-      const mkTail = (sx) => {
-        const m2 = new Mesh(tailGeo, ribbonMat);
-        m2.position.set(sx * 0.46, -1.06, 0.06);
-        m2.rotation.z = -sx * 0.34;
-        m2.rotation.x = 0.18;
-        return m2;
-      };
-      bow.add(mkLoop(-1), mkLoop(1), knot, mkTail(-1), mkTail(1));
-      bow.position.set(0, WREATH_R + 0.72, 1.25);
-      bow.scale.setScalar(1.28);
+      wreathParts.push(bowMat);
+      const bow = new Mesh(new PlaneGeometry(3.9, 3.9), bowMat);
+      bow.position.set(0, WREATH_R + 0.62, 1.86);
       wreathGroup.add(bow);
     }
     {
@@ -28647,14 +27888,14 @@ void main(){
     const k2 = Math.max(w2 / vw, h2 / vh2);
     const ox = (w2 - vw * k2) / 2;
     const oy = (h2 - vh2 * k2) / 2;
-    const px2 = (p2) => [p2.x * vw * k2 + ox, p2.y * vh2 * k2 + oy];
+    const px = (p2) => [p2.x * vw * k2 + ox, p2.y * vh2 * k2 + oy];
     ctx.lineWidth = 3;
     ctx.strokeStyle = "rgba(217,189,134,.9)";
     ctx.shadowColor = "rgba(255,220,160,.9)";
     ctx.shadowBlur = 8;
     CONNECTIONS.forEach(([a2, b2]) => {
-      const [ax, ay] = px2(lm[a2]);
-      const [bx, by] = px2(lm[b2]);
+      const [ax, ay] = px(lm[a2]);
+      const [bx, by] = px(lm[b2]);
       ctx.beginPath();
       ctx.moveTo(ax, ay);
       ctx.lineTo(bx, by);
@@ -28662,7 +27903,7 @@ void main(){
     });
     ctx.fillStyle = "rgba(255,246,225,.95)";
     lm.forEach((p2) => {
-      const [x2, y2] = px2(p2);
+      const [x2, y2] = px(p2);
       ctx.beginPath();
       ctx.arc(x2, y2, 3.2, 0, TAU);
       ctx.fill();
