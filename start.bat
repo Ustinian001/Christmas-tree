@@ -76,7 +76,10 @@ if errorlevel 1 (
     "Start-Process -FilePath $b -ArgumentList @('--allow-file-access-from-files','--new-window','--no-first-run',('--user-data-dir=' + $prof),$uri)"
   if errorlevel 1 (
     echo.
-    echo [X] 自动打开失败。请手动双击 index.html（页面能看，但手势不可用）。
+    echo [X] 自动打开失败，改用系统默认方式打开 ...
+    start "" "index.html"
+    echo     页面应该能打开了，但没有手势。
+    echo     想用手势请安装或修复 Edge / Chrome 后，再双击 start.bat。
     echo.
     pause
     exit /b 1

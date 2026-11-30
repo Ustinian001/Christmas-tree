@@ -1425,6 +1425,75 @@ function buildWreathCanvas() {
   return c;
 }
 
+/* 程序化生成一簇松枝贴图：一根主茎 + 两侧密排针叶，透明底。
+   用面片铺满环带，比几万根细锥密实得多，也更像真松枝。 */
+function makeSprayTexture() {
+  const S = 512;
+  const c = document.createElement('canvas');
+  c.width = S; c.height = S;
+  const g = c.getContext('2d');
+  const rnd = mulberry32(20241225);
+  g.clearRect(0, 0, S, S);
+
+  const needle = (x0, y0, ang, len, w, color) => {
+    const x1 = x0 + Math.cos(ang) * len;
+    const y1 = y0 + Math.sin(ang) * len;
+    const nx = -Math.sin(ang) * w * 0.5;
+    const ny = Math.cos(ang) * w * 0.5;
+    g.beginPath();
+    g.moveTo(x0 + nx, y0 + ny);
+    g.lineTo(x1, y1);
+    g.lineTo(x0 - nx, y0 - ny);
+    g.closePath();
+    g.fillStyle = color;
+    g.fill();
+  };
+
+  const bx = S * 0.5;
+  const by = S * 0.995;
+
+  const stems = 5;
+  for (let s = 0; s < stems; s++) {
+    const baseAng = -Math.PI / 2 + (s - (stems - 1) / 2) * 0.30 + (rnd() - 0.5) * 0.1;
+    const stemLen = S * (0.76 + rnd() * 0.2);
+    const ex = bx + Math.cos(baseAng) * stemLen;
+    const ey = by + Math.sin(baseAng) * stemLen;
+
+    g.strokeStyle = 'rgba(44,60,40,0.9)';
+    g.lineWidth = 4.4;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(bx, by);
+    g.lineTo(ex, ey);
+    g.stroke();
+
+    const steps = 24;
+    for (let k = 1; k <= steps; k++) {
+      const t = k / steps;
+      const px = bx + (ex - bx) * t;
+      const py = by + (ey - by) * t;
+      for (const side of [-1, 1]) {
+        const ang = baseAng + side * (0.66 + rnd() * 0.30) - 0.04;
+        const nl = S * (0.13 + rnd() * 0.12) * (1 - t * 0.22);
+        const w = 2.6 + rnd() * 2.2;
+        const lt = 44 + rnd() * 22;                 // 亮度 44%~66%
+        const hue = 104 + rnd() * 22;
+        const sat = 34 + rnd() * 26;
+        const col = rnd() < 0.05
+          ? `hsl(78, 12%, ${68 + rnd() * 12}%)`      // 霜白针尖
+          : `hsl(${hue}, ${sat}%, ${lt}%)`;
+        needle(px, py, ang, nl, w, col);
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  return tex;
+}
+
 /* ===================== 构建 3D 花环几何体 =====================
    只在首次进入花环形态时构建一次，之后复用。所有网格收进 wreathGroup。 */
 function buildWreath3D() {
@@ -1433,72 +1502,126 @@ function buildWreath3D() {
   const rnd = mulberry32(12252024);
   const dummy = new THREE.Object3D();
 
-  // ---- 1. 暗绿环芯：一根压扁的 Torus，填住针叶之间的空隙，避免看穿 ----
-  const coreMat = new THREE.MeshStandardMaterial({
-    color: 0x1c4a26, roughness: 0.95, metalness: 0.0,
-    emissive: 0x0d2413, emissiveIntensity: 0.7,
+  // ---- 1. 枝条骨架：几条互相缠绕的松枝，这是环的「结构」----
+  const branchMat = new THREE.MeshStandardMaterial({
+    color: 0x41583f, roughness: 0.92, metalness: 0.0,
+    emissive: 0x0f1d14, emissiveIntensity: 0.5,
     transparent: true, opacity: 0, depthWrite: true
   });
-  const coreGeo = new THREE.TorusGeometry(WREATH_R, WREATH_T * 0.78, 16, 160);
+  wreathParts.push(branchMat);
+
+  const BRANCHES = 4;
+  const branchCurves = [];
+  const branchBaseR = [];
+  for (let b = 0; b < BRANCHES; b++) {
+    const pts = [];
+    const N = 240;
+    // 4 条枝沿环带宽度并排盘绕（-1.1 ~ +1.1），长度方向的针才能铺满整条环带
+    const rBase = (b / (BRANCHES - 1) - 0.5) * 2.2;
+    branchBaseR.push(rBase);
+    for (let k = 0; k < N; k++) {
+      const a = (k / N) * TAU + (b / BRANCHES) * TAU;
+      const wob = Math.sin(a * 3 + b * 2.1) * 0.3 + Math.sin(a * 5 + b * 0.7) * 0.1;
+      const r = WREATH_R + rBase + wob;
+      const zz = Math.cos(a * 3 + b * 1.9) * 0.55 + Math.sin(a * 2 + b) * 0.12;
+      pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, zz));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+    branchCurves.push(curve);
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 280, 0.07, 5, true), branchMat);
+    tube.renderOrder = 6;
+    wreathGroup.add(tube);
+  }
+
+  // ---- 2. 暗部环芯：只填枝条之间的缝隙，避免看穿（不能露成大块绿色）----
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: 0x3d6a42, roughness: 0.97, metalness: 0.0,
+    emissive: 0x1a2e1c, emissiveIntensity: 0.6,
+    transparent: true, opacity: 0, depthWrite: true
+  });
+  const coreGeo = new THREE.TorusGeometry(WREATH_R, WREATH_T * 0.6, 12, 140);
   {
     const pa = coreGeo.attributes.position;
-    for (let i = 0; i < pa.count; i++) pa.setZ(i, pa.getZ(i) * 0.78); // z 半轴≈0.98，环体有厚度
+    for (let i = 0; i < pa.count; i++) pa.setZ(i, pa.getZ(i) * 0.66);
     pa.needsUpdate = true;
   }
   const core = new THREE.Mesh(coreGeo, coreMat);
-  core.renderOrder = 6;
+  core.renderOrder = 5;
   wreathGroup.add(core);
   wreathParts.push(coreMat);
 
-  // ---- 2. 立体松针：短、粗、密、微微下垂，像蓬松松枝而不是向外炸开的荆棘 ----
-  // 每根针 = 一个三棱锥，底面在根部、尖端朝 +Y，方便用四元数摆向。
-  const NEEDLES = 26000;
-  const needleGeo = new THREE.ConeGeometry(0.085, 0.5, 3, 1);
-  needleGeo.translate(0, 0.25, 0);              // 根部归零，尖端朝 +y
-  const needleMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff, roughness: 0.86, metalness: 0.0,
-    emissive: 0x16351d, emissiveIntensity: 0.85,   // 兜底补光，暗处也不会发黑
-    transparent: true, opacity: 0, depthWrite: true, vertexColors: true
+  // ---- 3. 针叶簇：程序化松枝贴图 + 交叉面片，铺满整条环带 ----
+  // 每簇 = 3 片绕生长轴转开的面片，任何角度都有片正对镜头：正面密实，侧面有厚度。
+  const sprayTex = makeSprayTexture();
+  const sprayMat = new THREE.MeshStandardMaterial({
+    map: sprayTex,
+    alphaTest: 0.3,
+    side: THREE.DoubleSide,
+    roughness: 0.9,
+    metalness: 0.0,
+    emissive: 0xffffff,
+    emissiveMap: sprayTex,
+    emissiveIntensity: 0.3,
+    transparent: true,
+    opacity: 0,
+    depthWrite: true,
+    vertexColors: true
   });
-  const needles = new THREE.InstancedMesh(needleGeo, needleMat, NEEDLES);
-  needles.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+  const SPRAY_CLUSTERS = 3200;
+  const PER_CLUSTER = 3;
+  const SPRAYS = SPRAY_CLUSTERS * PER_CLUSTER;
+  const sprayGeo = new THREE.PlaneGeometry(1, 1);
+  const sprays = new THREE.InstancedMesh(sprayGeo, sprayMat, SPRAYS);
+  sprays.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+
   const up = new THREE.Vector3(0, 1, 0);
-  const dir = new THREE.Vector3();
+  const radial = new THREE.Vector3();
+  const upDir = new THREE.Vector3();
+  const quatA = new THREE.Quaternion();
+  const quatB = new THREE.Quaternion();
   const col = new THREE.Color();
-  for (let i = 0; i < NEEDLES; i++) {
-    const a = rnd() * TAU;                        // 绕环角度
-    const phi = rnd() * TAU;                       // 管截面角
-    const rad = Math.pow(rnd(), 0.42);             // 截面内偏移（偏外缘，蓬松）
-    const rOff = Math.cos(phi) * rad * WREATH_T;
-    const zOff = Math.sin(phi) * rad * 1.12;       // z 半厚≈1.12，侧看有体积
-    const rr = WREATH_R + rOff;
-    dummy.position.set(Math.cos(a) * rr, Math.sin(a) * rr, zOff);
-    // 针朝向：以截面法线为主，抖动收敛（别乱炸），并整体微微下垂
-    dir.set(Math.cos(a) * Math.cos(phi), Math.sin(a) * Math.cos(phi), Math.sin(phi) * 1.15);
-    dir.x += (rnd() - 0.5) * 0.42;
-    dir.y += (rnd() - 0.5) * 0.42 - 0.22;          // 下垂：松枝的针是往下垂的
-    dir.z += (rnd() - 0.5) * 0.6;
-    dir.normalize();
-    dummy.quaternion.setFromUnitVectors(up, dir);
-    // 短针：实际长度约 0.28~0.70（之前最长到 1.4，才会像荆棘）
-    dummy.scale.set(0.8 + rnd() * 0.5, 0.55 + rnd() * 0.85, 0.8 + rnd() * 0.5);
-    dummy.updateMatrix();
-    needles.setMatrixAt(i, dummy.matrix);
-    // 颜色：常绿→亮绿，少量霜白针尖；整体比之前亮一档
+  let idx = 0;
+
+  for (let i = 0; i < SPRAY_CLUSTERS; i++) {
+    const a = rnd() * TAU;
+    const radOff = (Math.pow(rnd(), 0.55) * 2 - 1) * WREATH_T * 0.98;
+    const zOff = (Math.pow(rnd(), 0.6) * 2 - 1) * 1.16;
+    const baseR = WREATH_R + radOff;
+    const px = Math.cos(a) * baseR;
+    const py = Math.sin(a) * baseR;
+    radial.set(Math.cos(a), Math.sin(a), 0);
     const lit = 0.5 + 0.5 * Math.cos(a + Math.PI * 0.75);
-    const h = 0.27 + rnd() * 0.10;               // 绿到黄绿
-    const s = 0.42 + rnd() * 0.30;
-    const l = 0.28 + lit * 0.22 + rnd() * 0.14;
-    col.setHSL(h, s, Math.min(0.74, l));
-    if (rnd() < 0.08) col.setHSL(0.20, 0.10, 0.70 + rnd() * 0.20); // 霜白针尖
-    needles.setColorAt(i, col);
+
+    for (let k = 0; k < PER_CLUSTER; k++) {
+      // 生长方向：以径向为主，抖动收敛 → 针叶有秩序地朝外长，不像随机噪点
+      upDir.copy(radial).multiplyScalar(rnd() < 0.16 ? -1 : 1);
+      upDir.x += (rnd() - 0.5) * 0.30;
+      upDir.y += (rnd() - 0.5) * 0.30 - 0.08;
+      upDir.z += (rnd() - 0.5) * 0.42;
+      if (upDir.lengthSq() < 1e-4) upDir.copy(radial);
+      upDir.normalize();
+
+      quatA.setFromUnitVectors(up, upDir);
+      quatB.setFromAxisAngle(upDir, (k / PER_CLUSTER) * Math.PI + rnd() * 0.5);
+      dummy.position.set(px, py, zOff);
+      dummy.quaternion.copy(quatB).multiply(quatA);
+      const sc = 1.5 + rnd() * 1.15;
+      dummy.scale.set(sc, sc * (0.9 + rnd() * 0.3), sc);
+      dummy.updateMatrix();
+      sprays.setMatrixAt(idx, dummy.matrix);
+      // 贴图自带绿色，这里只做轻微明暗/色偏，别压暗
+      col.setHSL(0.28 + rnd() * 0.05, 0.08 + rnd() * 0.10, 0.86 + lit * 0.14 + rnd() * 0.08);
+      sprays.setColorAt(idx, col);
+      idx++;
+    }
   }
-  needles.instanceMatrix.needsUpdate = true;
-  if (needles.instanceColor) needles.instanceColor.needsUpdate = true;
-  needles.frustumCulled = false;
-  needles.renderOrder = 7;
-  wreathGroup.add(needles);
-  wreathParts.push(needleMat);
+
+  sprays.instanceMatrix.needsUpdate = true;
+  if (sprays.instanceColor) sprays.instanceColor.needsUpdate = true;
+  sprays.frustumCulled = false;
+  sprays.renderOrder = 7;
+  wreathGroup.add(sprays);
+  wreathParts.push(sprayMat);
 
   // ---- 3. 立体挂饰 ----
   const metalMat = new THREE.MeshStandardMaterial({
