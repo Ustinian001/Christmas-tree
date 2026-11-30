@@ -27224,12 +27224,12 @@ void main(){
         const t2 = k2 / (steps + 0.4);
         const px2 = x0 + dx * t2;
         const py2 = y0 + dy * t2;
-        const nl = L2 * (0.72 + rnd() * 0.22) * (1 - t2 * 0.3) * lenScale;
+        const nl = L2 * (0.5 + rnd() * 0.18) * (1 - t2 * 0.28) * lenScale;
         for (const side of [-1, 1]) {
           const ang = baseAng + side * (1.1 + rnd() * 0.3) - 0.12;
           const w2 = (13 + rnd() * 7) * wScale;
           const lt2 = 34 + rnd() * 16 + ltBoost;
-          const col = rnd() < 0.05 ? `hsl(76, 12%, ${76 + rnd() * 10}%)` : `hsl(${96 + rnd() * 20}, ${50 + rnd() * 22}%, ${lt2}%)`;
+          const col = rnd() < 0.05 ? `hsl(76, 12%, ${76 + rnd() * 10}%)` : `hsl(${96 + rnd() * 22}, ${58 + rnd() * 22}%, ${lt2}%)`;
           needle(px2, py2, ang, nl, w2, col);
         }
       }
@@ -27282,19 +27282,19 @@ void main(){
       wreathGroup.add(tube);
     }
     const coreMat = new MeshStandardMaterial({
-      color: 2835756,
+      color: 3099174,
       roughness: 0.98,
       metalness: 0,
-      emissive: 1056018,
-      emissiveIntensity: 0.55,
+      emissive: 1187088,
+      emissiveIntensity: 0.6,
       transparent: true,
       opacity: 0,
       depthWrite: true
     });
-    const coreGeo = new TorusGeometry(WREATH_R, WREATH_T * 0.86, 12, 160);
+    const coreGeo = new TorusGeometry(WREATH_R, WREATH_T * 1, 14, 180);
     {
       const pa2 = coreGeo.attributes.position;
-      for (let i2 = 0; i2 < pa2.count; i2++) pa2.setZ(i2, pa2.getZ(i2) * 0.95);
+      for (let i2 = 0; i2 < pa2.count; i2++) pa2.setZ(i2, pa2.getZ(i2) * 0.38);
       pa2.needsUpdate = true;
     }
     const core = new Mesh(coreGeo, coreMat);
@@ -27316,7 +27316,7 @@ void main(){
       depthWrite: true,
       vertexColors: true
     });
-    const FILL_TIPS = 430;
+    const FILL_TIPS = 980;
     const OUT_TIPS = 150;
     const PER_TIP = 2;
     const SPRAYS = (FILL_TIPS + OUT_TIPS) * PER_TIP;
@@ -27333,8 +27333,8 @@ void main(){
     let idx = 0;
     for (let i2 = 0; i2 < FILL_TIPS; i2++) {
       const a2 = i2 / FILL_TIPS * TAU + (rnd() - 0.5) * 0.03;
-      const radOff = (rnd() * 2 - 1) * WREATH_T * 0.88;
-      const zOff = (rnd() * 2 - 1) * 1.02;
+      const radOff = (rnd() * 2 - 1) * WREATH_T * 0.96;
+      const zOff = (rnd() * 2 - 1) * 1.24;
       const baseR = WREATH_R + radOff;
       const px2 = Math.cos(a2) * baseR;
       const py2 = Math.sin(a2) * baseR;
@@ -27346,11 +27346,11 @@ void main(){
         quatB.setFromAxisAngle(upDir, k2 / PER_TIP * Math.PI * 2 + rnd() * 0.5);
         dummy.position.set(px2, py2, zOff);
         dummy.quaternion.copy(quatB).multiply(quatA);
-        const sc2 = 1.05 + rnd() * 0.55;
+        const sc2 = 1.28 + rnd() * 0.62;
         dummy.scale.set(sc2 * (0.9 + rnd() * 0.2), sc2, sc2 * (0.9 + rnd() * 0.2));
         dummy.updateMatrix();
         sprays.setMatrixAt(idx, dummy.matrix);
-        const shade = 0.4 + rnd() * 0.38;
+        const shade = 0.48 + rnd() * 0.42;
         col.setRGB(shade * 1.02, shade, shade * 0.92);
         sprays.setColorAt(idx, col);
         idx++;
@@ -27359,7 +27359,7 @@ void main(){
     for (let i2 = 0; i2 < OUT_TIPS; i2++) {
       const a2 = i2 / OUT_TIPS * TAU + (rnd() - 0.5) * 0.04;
       const radOff = (rnd() * 2 - 1) * WREATH_T * 0.62;
-      const zOff = (rnd() * 2 - 1) * 1.12;
+      const zOff = (rnd() * 2 - 1) * 1.34;
       const baseR = WREATH_R + radOff;
       const px2 = Math.cos(a2) * baseR;
       const py2 = Math.sin(a2) * baseR;
@@ -27371,11 +27371,11 @@ void main(){
         quatB.setFromAxisAngle(upDir, k2 / PER_TIP * Math.PI * 2 + rnd() * 0.4);
         dummy.position.set(px2, py2, zOff);
         dummy.quaternion.copy(quatB).multiply(quatA);
-        const sc2 = 1.55 + rnd() * 0.45;
+        const sc2 = 1.7 + rnd() * 0.55;
         dummy.scale.set(sc2 * (0.88 + rnd() * 0.2), sc2, sc2 * (0.88 + rnd() * 0.2));
         dummy.updateMatrix();
         sprays.setMatrixAt(idx, dummy.matrix);
-        const shade = 0.62 + Math.pow(rnd(), 0.7) * 0.75;
+        const shade = 0.7 + Math.pow(rnd(), 0.7) * 0.78;
         col.setRGB(
           shade * (0.95 + rnd() * 0.12),
           shade * (1 + rnd() * 0.05),
@@ -27506,23 +27506,23 @@ void main(){
     }
     {
       const bow = new Group();
-      const loopGeo = new TorusGeometry(0.56, 0.27, 10, 26);
+      const loopGeo = new TorusGeometry(0.46, 0.25, 10, 28);
       const mkLoop = (sx) => {
         const m2 = new Mesh(loopGeo, ribbonMat);
-        m2.scale.set(1, 1, 0.52);
-        m2.position.set(sx * 0.62, 0.1, 0);
-        m2.rotation.z = -sx * 0.3;
+        m2.scale.set(1.62, 0.88, 0.4);
+        m2.position.set(sx * 0.72, 0.14, 0);
+        m2.rotation.z = -sx * 0.2;
         m2.rotation.x = 0.1;
         return m2;
       };
-      const knot = new Mesh(new SphereGeometry(0.3, 16, 12), ribbonMat);
+      const knot = new Mesh(new SphereGeometry(0.34, 16, 12), ribbonMat);
       knot.scale.set(0.94, 1, 0.76);
-      const tailGeo = new BoxGeometry(0.32, 1.25, 0.1);
+      const tailGeo = new BoxGeometry(0.23, 1.38, 0.07);
       const mkTail = (sx) => {
         const m2 = new Mesh(tailGeo, ribbonMat);
-        m2.position.set(sx * 0.36, -1.02, 0.04);
-        m2.rotation.z = -sx * 0.26;
-        m2.rotation.x = 0.12;
+        m2.position.set(sx * 0.46, -1.06, 0.06);
+        m2.rotation.z = -sx * 0.34;
+        m2.rotation.x = 0.18;
         return m2;
       };
       bow.add(mkLoop(-1), mkLoop(1), knot, mkTail(-1), mkTail(1));
